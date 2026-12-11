@@ -2,6 +2,8 @@
 
 Unity와 Unreal 프로젝트용 XLSX 데이터 작성, 검증, 런타임 데이터 및 코드 생성을 지원하는 GUI/CLI 도구입니다.
 
+[공식 소개 및 사용법](https://parkjung2016.github.io/CsvParserTool/) · [최신 버전 다운로드](https://github.com/Parkjung2016/CsvParserTool/releases/latest/download/Tool.zip)
+
 ## 사용 문서
 
 - [CLI 사용법](docs/CLI.md)
