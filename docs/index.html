@@ -4,27 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="PJDev Data Tool은 XLSX 게임 데이터를 검증하고 Unity와 Unreal에 맞는 코드와 데이터를 생성하는 Windows 도구입니다.">
-  <meta name="theme-color" content="#101923">
+  <meta name="theme-color" content="#101619">
   <title>PJDev Data Tool · Unity와 Unreal 게임 데이터 Export</title>
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="site.css?v=2">
+  <script src="site.js?v=2" defer></script>
 </head>
-<body>
+<body id="top">
+  <a class="skip-link" href="#main">본문으로 이동</a>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" href="./"><span aria-hidden="true" class="brand-mark">▦</span> PJDev Data Tool</a>
+      <a class="brand" href="#top"><span aria-hidden="true" class="brand-mark">▦</span> PJDev Data Tool</a>
       <nav aria-label="주 메뉴">
         <a href="#guide">사용법</a>
         <a href="#engines">엔진별 출력</a>
+        <a href="#cli">CLI</a>
         <a href="https://github.com/Parkjung2016/CsvParserTool">GitHub</a>
       </nav>
     </div>
+    <div class="scroll-progress" aria-hidden="true"></div>
   </header>
-  <main>
+  <main id="main">
     <section class="hero">
       <div class="wrap hero-grid">
         <div>
           <p class="eyebrow">UNITY / UNREAL ENGINE</p>
-          <h1>엑셀에서 작성하고,<br>게임으로 내보내세요.</h1>
+          <h1>엑셀에서 작성하고,<br><span>게임으로 내보내세요.</span></h1>
           <p class="lead">XLSX로 작성한 게임 테이블을 검증하고, Unity와 Unreal 프로젝트에 필요한 코드와 데이터를 생성하는 Windows 도구입니다.</p>
           <div class="actions">
             <a class="button primary" href="https://github.com/Parkjung2016/CsvParserTool/releases/latest/download/Tool.zip">Windows 다운로드</a>
@@ -33,20 +37,25 @@
           <p class="download-note">Tool.zip에 GUI와 CLI 실행 파일이 함께 들어 있습니다.</p>
         </div>
         <figure class="worksheet">
-          <figcaption><code>DT_Character.xlsx</code><span>참조 입력 예시</span></figcaption>
+          <figcaption><code id="example-file">DT_Character.xlsx</code><span>참조 입력 예시</span></figcaption>
+          <div class="example-options" role="group" aria-label="테이블 참조 예제" hidden>
+            <button type="button" data-example="ref" aria-pressed="true">값 가져오기</button>
+            <button type="button" data-example="keyref" aria-pressed="false">존재 확인</button>
+          </div>
           <table aria-label="Character 테이블 입력 예시">
-            <thead><tr><th scope="col">#설명</th><th scope="col">Id</th><th scope="col">MoveSpeed</th></tr></thead>
+            <thead><tr><th scope="col">#설명</th><th scope="col">Id</th><th scope="col" id="example-field">MoveSpeed</th></tr></thead>
             <tbody>
               <tr><th scope="row">버전</th><td>1.0.0</td><td>1.0.0</td></tr>
-              <tr><th scope="row">타입</th><td>int</td><td class="reference">ref CharacterStat.Speed</td></tr>
-              <tr><td></td><td>0</td><td>1</td></tr>
+              <tr><th scope="row">타입</th><td>int</td><td class="reference" id="example-type">ref CharacterStat.Speed</td></tr>
+              <tr><td></td><td>0</td><td id="example-value">1</td></tr>
             </tbody>
           </table>
-          <p><code>MoveSpeed</code>는 <code>CharacterStat</code>의 Id가 <code>1</code>인 행에서 <code>Speed</code> 값을 가져옵니다.</p>
+          <p id="example-description" aria-live="polite">CharacterStat에서 Id가 1인 행의 Speed 값을 가져옵니다.</p>
         </figure>
       </div>
     </section>
-    <section id="guide" class="wrap section">
+    <section id="guide" class="wrap section" data-reveal>
+      <p class="eyebrow">시작하기</p>
       <h2>첫 Export</h2>
       <ol class="steps">
         <li><h3>프로젝트 연결</h3><p>압축을 풀고 <code>DataToolGUI.exe</code>를 실행하세요. 엔진을 선택한 다음 프로젝트와 XLSX 원본 폴더를 지정하세요.</p></li>
@@ -56,23 +65,26 @@
       <p class="detail"><code>ref</code>는 다른 테이블에서 값을 가져오고, <code>keyref</code>는 입력값을 유지하면서 대상 테이블에 값이 있는지 검사합니다.</p>
     </section>
     <section id="engines" class="engine-band">
-      <div class="wrap section">
+      <div class="wrap section" data-reveal>
         <h2>엔진별 Export 결과</h2>
         <div class="engines">
-          <article><h3>Unity</h3><p>C# 테이블 코드와 CSV, MessagePack 데이터를 생성합니다.</p><code>Assets/_Game/DataTables</code></article>
-          <article><h3>Unreal Engine</h3><p>C++ 코드를 생성하고, 기본 설정에서는 Editor 타깃을 빌드해 UDataTable 에셋을 만듭니다. Export 전에 Unreal Editor를 닫아주세요.</p><code>Content/PJDevData/DataTables</code></article>
+          <article><span class="engine-type">C#</span><h3>Unity</h3><p>C# 테이블 코드와 CSV, MessagePack 데이터를 생성합니다.</p><code>Assets/_Game/DataTables</code></article>
+          <article><span class="engine-type">C++</span><h3>Unreal Engine</h3><p>C++ 코드를 생성하고, 기본 설정에서는 Editor 타깃을 빌드해 UDataTable 에셋을 만듭니다. Export 전에 Unreal Editor를 닫아주세요.</p><code>Content/PJDevData/DataTables</code></article>
         </div>
         <a class="text-link" href="https://github.com/Parkjung2016/CsvParserTool/blob/main/docs/ENGINE_EXPORT_ARCHITECTURE.md">엔진별 출력 경로와 코드 사용법</a>
       </div>
     </section>
-    <section class="wrap section cli">
+    <section id="cli" class="wrap section cli" data-reveal>
       <div><h2>명령줄에서도 Export</h2><p><code>DataTool.exe</code>로 반복 작업이나 빌드 파이프라인에서 같은 검증과 Export를 실행할 수 있습니다.</p><a class="text-link" href="https://github.com/Parkjung2016/CsvParserTool/blob/main/docs/CLI.md">CLI 옵션과 엔진별 예제</a></div>
-      <pre tabindex="0" aria-label="Unity CLI Export 명령 예시"><code>DataTool.exe export &#96;
+      <div class="terminal">
+        <div class="terminal-header"><span>PowerShell</span><button type="button" class="copy-command" hidden>복사</button><span class="sr-only" role="status" id="copy-status"></span></div>
+        <pre tabindex="0" aria-label="Unity CLI Export 명령 예시"><code id="cli-command">DataTool.exe export &#96;
   --engine unity &#96;
   --project "D:\Game\MyUnityProject" &#96;
   --excel "D:\GameData\Xlsx"</code></pre>
+      </div>
     </section>
   </main>
-  <footer class="wrap footer"><span>PJDev Data Tool · Parkjung2016</span><a href="https://github.com/Parkjung2016/CsvParserTool/blob/main/LICENSE">MIT License</a></footer>
+  <footer class="wrap footer"><span>PJDev Data Tool · Parkjung2016</span><div><a href="https://github.com/Parkjung2016/CsvParserTool/blob/main/LICENSE">MIT License</a><a href="#top">맨 위로</a></div></footer>
 </body>
 </html>
