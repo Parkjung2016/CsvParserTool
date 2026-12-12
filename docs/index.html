@@ -6,8 +6,8 @@
   <meta name="description" content="PJDev Data Tool은 XLSX 게임 데이터를 검증하고 Unity와 Unreal에 맞는 코드와 데이터를 생성하는 Windows 도구입니다.">
   <meta name="theme-color" content="#101619">
   <title>PJDev Data Tool · Unity와 Unreal 게임 데이터 Export</title>
-  <link rel="stylesheet" href="site.css?v=2">
-  <script src="site.js?v=2" defer></script>
+  <link rel="stylesheet" href="site.css?v=3">
+  <script src="site.js?v=3" defer></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">본문으로 이동</a>
@@ -36,7 +36,15 @@
           </div>
           <p class="download-note">Tool.zip에 GUI와 CLI 실행 파일이 함께 들어 있습니다.</p>
         </div>
-        <figure class="worksheet">
+        <div class="hero-visual">
+          <div class="mascot-stage" aria-hidden="true">
+            <div class="mascot-motion">
+              <img class="hero-mascot" src="mascot-320.webp" srcset="mascot-320.webp 185w, mascot-600.webp 285w"
+                   sizes="(max-width: 48rem) 128px, (max-width: 80rem) 15vw, 192px"
+                   width="285" height="492" alt="" decoding="async" fetchpriority="high">
+            </div>
+          </div>
+          <figure class="worksheet">
           <figcaption><code id="example-file">DT_Character.xlsx</code><span>참조 입력 예시</span></figcaption>
           <div class="example-options" role="group" aria-label="테이블 참조 예제" hidden>
             <button type="button" data-example="ref" aria-pressed="true">값 가져오기</button>
@@ -51,16 +59,17 @@
             </tbody>
           </table>
           <p id="example-description" aria-live="polite">CharacterStat에서 Id가 1인 행의 Speed 값을 가져옵니다.</p>
-        </figure>
+          </figure>
+        </div>
       </div>
     </section>
     <section id="guide" class="wrap section" data-reveal>
       <p class="eyebrow">시작하기</p>
       <h2>첫 Export</h2>
       <ol class="steps">
-        <li><h3>프로젝트 연결</h3><p>압축을 풀고 <code>DataToolGUI.exe</code>를 실행하세요. 엔진을 선택한 다음 프로젝트와 XLSX 원본 폴더를 지정하세요.</p></li>
-        <li><h3>테이블 작성</h3><p>새 XLSX 버튼으로 템플릿을 만드세요. 파일명 앞에 <code>DT_</code>가 자동으로 붙고, 타입 행에서 배열·enum·테이블 참조를 지정할 수 있습니다.</p></li>
-        <li><h3>검증 후 Export</h3><p>미리보기로 데이터를 확인하고 전체 또는 체크한 테이블을 Export하세요. Id가 중복되거나 참조 대상이 없으면 Export가 실패합니다.</p></li>
+        <li data-reveal><h3>프로젝트 연결</h3><p>압축을 풀고 <code>DataToolGUI.exe</code>를 실행하세요. 엔진을 선택한 다음 프로젝트와 XLSX 원본 폴더를 지정하세요.</p></li>
+        <li data-reveal><h3>테이블 작성</h3><p>새 XLSX 버튼으로 템플릿을 만드세요. 파일명 앞에 <code>DT_</code>가 자동으로 붙고, 타입 행에서 배열·enum·테이블 참조를 지정할 수 있습니다.</p></li>
+        <li data-reveal><h3>검증 후 Export</h3><p>미리보기로 데이터를 확인하고 전체 또는 체크한 테이블을 Export하세요. Id가 중복되거나 참조 대상이 없으면 Export가 실패합니다.</p></li>
       </ol>
       <p class="detail"><code>ref</code>는 다른 테이블에서 값을 가져오고, <code>keyref</code>는 입력값을 유지하면서 대상 테이블에 값이 있는지 검사합니다.</p>
     </section>

@@ -100,6 +100,27 @@ nav a[aria-current="location"] { color: var(--mint); text-decoration: underline;
   mask-image: linear-gradient(90deg, transparent, #000);
 }
 .hero-grid { min-height: min(68vh, 43rem); }
+.hero-visual { min-width: 0; display: grid; align-content: end; }
+.mascot-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 13rem;
+  padding: .75rem 0 .65rem;
+  background: radial-gradient(ellipse at center, #5bd79932, #5bd79900 67%);
+}
+.mascot-motion { position: relative; z-index: 1; }
+.hero-mascot { display: block; width: clamp(9rem, 15vw, 12rem); height: auto; }
+.mascot-stage::after {
+  content: "";
+  position: absolute;
+  inset: auto auto .35rem;
+  width: min(60%, 14rem);
+  height: .85rem;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #030b09a0, transparent 72%);
+}
+.hero-visual .worksheet { position: relative; z-index: 2; }
 h1 { font-size: clamp(2rem, 5.5vw, 4.55rem); line-height: 1.12; }
 h1 span { color: var(--mint); }
 .lead { font-size: 1.075rem; }
@@ -136,9 +157,12 @@ th, td { border-color: #416052; }
   .button, .engines article { transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease; }
   .button:hover, .engines article:hover { transform: translateY(-3px); }
   .engines article:hover { box-shadow: 0 .9rem 1.8rem #193c251c; }
-  .hero-grid > div, .worksheet { animation: arrive 620ms cubic-bezier(.2,.7,.35,1) both; }
-  .worksheet { animation-delay: 100ms; }
+  .hero-grid > div { animation: arrive 620ms cubic-bezier(.2,.7,.35,1) both; }
+  .hero-visual { animation-delay: 95ms; }
+  .mascot-motion { transform: translate3d(0, calc(var(--mascot-scroll, 0) * -2rem), 0) rotate(calc(var(--mascot-scroll, 0) * -8deg)); }
   .is-revealed { animation: arrive 560ms cubic-bezier(.2,.7,.35,1) both; }
+  .steps li:nth-child(2).is-revealed { animation-delay: 65ms; }
+  .steps li:nth-child(3).is-revealed { animation-delay: 130ms; }
   @keyframes arrive {
     from { opacity: .38; transform: translateY(1rem); }
     to { opacity: 1; transform: translateY(0); }
@@ -147,6 +171,12 @@ th, td { border-color: #416052; }
 
 @media (max-width: 48rem) {
   .hero-grid { min-height: auto; }
+  .mascot-stage { min-height: 9.5rem; }
+  .hero-mascot { width: clamp(6rem, 28vw, 8rem); }
+  .mascot-motion { transform: translate3d(0, calc(var(--mascot-scroll, 0) * -.8rem), 0) rotate(calc(var(--mascot-scroll, 0) * -3deg)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot-motion { transform: none; }
 }
 @media (max-width: 34rem) {
   :root { --header-offset: 6.5rem; }

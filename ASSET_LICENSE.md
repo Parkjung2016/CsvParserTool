@@ -15,6 +15,8 @@ The following original visual assets are licensed under the
 - `assets/videos/export-loop-mascot-3d-walk.mp4`
 - `assets/videos/export-loop-mascot-3d-carry.mp4`
 - `assets/videos/export-loop-mascot-3d-dance.mp4`
+- `docs/mascot-320.webp`
+- `docs/mascot-600.webp`
 - `assets/pjdev-icon-source.png`
 - `assets/pjdev-icon-source-square.png`
 - `Properties/AppIcon.ico`

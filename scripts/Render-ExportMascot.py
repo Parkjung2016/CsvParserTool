@@ -8,7 +8,8 @@ import bpy
 from mathutils import Vector
 
 
-ACTION, OUTPUT = sys.argv[sys.argv.index("--") + 1:]
+ACTION, OUTPUT, *OPTIONS = sys.argv[sys.argv.index("--") + 1:]
+POSTER = "--poster" in OPTIONS
 FRAMES = 144
 TAU = math.tau
 
@@ -115,15 +116,16 @@ legs = [limb("Leg", root, .136, cream, midnight) for _ in range(2)]
 hands = [block("Mitten", (0, 0, 0), (.112, .105, .132), teal, .074, chest) for _ in range(2)]
 boots = [block("Boot", (0, 0, 0), (.152, .248, .115), cream, .091, root) for _ in range(2)]
 
-block("Platform", (0, 0, -.145), (3.7, 2.75, .14), (.10, .20, .25), .12)
-for index in range(-6, 7):
-    block("Floor grid", (index * .48, 0, -.002), (.006, 2.65, .004), (.18, .32, .34), .002)
-for index in range(-5, 6):
-    block("Floor grid", (0, index * .46, -.002), (3.6, .006, .004), (.18, .32, .34), .002)
-for side in (-1, 1):
-    for index in range(4):
-        block("Backdrop block", (side * (1.72 + index * .36), 2.05, .13 + index * .09),
-              (.15, .31, .13 + index * .09), teal if index == 2 else midnight, .06)
+if not POSTER:
+    block("Platform", (0, 0, -.145), (3.7, 2.75, .14), (.10, .20, .25), .12)
+    for index in range(-6, 7):
+        block("Floor grid", (index * .48, 0, -.002), (.006, 2.65, .004), (.18, .32, .34), .002)
+    for index in range(-5, 6):
+        block("Floor grid", (0, index * .46, -.002), (3.6, .006, .004), (.18, .32, .34), .002)
+    for side in (-1, 1):
+        for index in range(4):
+            block("Backdrop block", (side * (1.72 + index * .36), 2.05, .13 + index * .09),
+                  (.15, .31, .13 + index * .09), teal if index == 2 else midnight, .06)
 
 crate = None
 if ACTION == "carry":
@@ -249,5 +251,16 @@ bpy.app.handlers.frame_change_post.append(apply_frame)
 apply_frame(scene)
 output = Path(OUTPUT)
 output.mkdir(parents=True, exist_ok=True)
-scene.render.filepath = str(output / "frame-")
-bpy.ops.render.render(animation=True)
+if POSTER:
+    scene.frame_set(72)
+    camera.location.x += root.location.x
+    camera.rotation_euler = (Vector((root.location.x, 0, 1.48))-camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.data.ortho_scale = 3.55
+    scene.render.resolution_x, scene.render.resolution_y = 600, 600
+    scene.render.film_transparent = True
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.filepath = str(output / "mascot-poster.png")
+    bpy.ops.render.render(write_still=True)
+else:
+    scene.render.filepath = str(output / "frame-")
+    bpy.ops.render.render(animation=True)

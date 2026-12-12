@@ -24,6 +24,9 @@ interpretation of the PJDev mascot. The model, joint motion, props, and camera
 were created with `scripts/Render-ExportMascot.py` and rendered in Blender. Audio
 was synthesized for the clips.
 
+The website mascot WebP images in `docs/` are transparent still renders of
+the same 3D model.
+
 ## Application icon
 
 `assets/pjdev-icon-source.png`, `assets/pjdev-icon-source-square.png`, and

@@ -4,22 +4,37 @@ const sections = [...document.querySelectorAll('nav a[href^="#"]')].map(link => 
 }));
 const header = document.querySelector('.site-header');
 const progress = document.querySelector('.scroll-progress');
+const mascot = document.querySelector('.mascot-motion');
+const hero = document.querySelector('.hero');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let frameRequested = false;
+let activeSection = null;
+let lastMascotPosition = -1;
 
 function updateScroll() {
   frameRequested = false;
   const range = document.documentElement.scrollHeight - window.innerHeight;
   const scroll = Math.max(0, window.scrollY);
-  progress.style.setProperty('--scroll-progress', range > 0 ? Math.min(scroll / range, 1) : 0);
-
+  const headerHeight = header.offsetHeight;
   let active = null;
   for (const entry of sections) {
-    if (entry.section.getBoundingClientRect().top <= header.offsetHeight + 32) active = entry;
+    if (entry.section.getBoundingClientRect().top <= headerHeight + 32) active = entry;
   }
   if (range > 0 && scroll >= range - 2) active = sections.at(-1);
-  for (const entry of sections) {
-    if (entry === active) entry.link.setAttribute('aria-current', 'location');
-    else entry.link.removeAttribute('aria-current');
+  const heroBottom = hero.getBoundingClientRect().bottom;
+  const travel = Math.max(1, Math.min(window.innerHeight, hero.offsetHeight));
+  const mascotPosition = !reducedMotion.matches && heroBottom > headerHeight
+    ? Math.round(Math.min(scroll / travel, 1) * 1000) / 1000 : 0;
+
+  progress.style.setProperty('--scroll-progress', range > 0 ? Math.min(scroll / range, 1) : 0);
+  if (mascotPosition !== lastMascotPosition) {
+    mascot.style.setProperty('--mascot-scroll', mascotPosition);
+    lastMascotPosition = mascotPosition;
+  }
+  if (activeSection !== active) {
+    activeSection?.link.removeAttribute('aria-current');
+    active?.link.setAttribute('aria-current', 'location');
+    activeSection = active;
   }
 }
 
@@ -31,6 +46,7 @@ function scheduleScrollUpdate() {
 
 window.addEventListener('scroll', scheduleScrollUpdate, { passive: true });
 window.addEventListener('resize', scheduleScrollUpdate);
+reducedMotion.addEventListener('change', scheduleScrollUpdate);
 scheduleScrollUpdate();
 
 if ('IntersectionObserver' in window) {
