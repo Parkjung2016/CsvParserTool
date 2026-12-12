@@ -6,8 +6,8 @@
   <meta name="description" content="PJDev Data Tool은 XLSX 게임 데이터를 검증하고 Unity와 Unreal에 맞는 코드와 데이터를 생성하는 Windows 도구입니다.">
   <meta name="theme-color" content="#101619">
   <title>PJDev Data Tool · Unity와 Unreal 게임 데이터 Export</title>
-  <link rel="stylesheet" href="site.css?v=4">
-  <script src="site.js?v=4" defer></script>
+  <link rel="stylesheet" href="site.css?v=5">
+  <script src="site.js?v=5" defer></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">본문으로 이동</a>
@@ -24,10 +24,9 @@
     <div class="scroll-progress" aria-hidden="true"></div>
   </header>
   <main id="main">
-    <div class="hero-track">
     <section class="hero">
       <div class="wrap hero-grid">
-        <div>
+        <div class="hero-copy">
           <p class="eyebrow">UNITY / UNREAL ENGINE</p>
           <h1>엑셀에서 작성하고,<br><span>게임으로 내보내세요.</span></h1>
           <p class="lead">XLSX로 작성한 게임 테이블을 검증하고, Unity와 Unreal 프로젝트에 필요한 코드와 데이터를 생성하는 Windows 도구입니다.</p>
@@ -39,11 +38,10 @@
         </div>
         <div class="hero-visual">
           <div class="mascot-stage" aria-hidden="true">
-            <div class="mascot-motion">
+            <div class="mascot-portrait">
               <img class="hero-mascot" src="mascot-320.webp" srcset="mascot-320.webp 185w, mascot-600.webp 285w"
                    sizes="(max-width: 48rem) 128px, (max-width: 80rem) 15vw, 192px"
                    width="285" height="492" alt="" decoding="async" fetchpriority="high">
-              <div class="mascot-frame" hidden></div>
             </div>
           </div>
           <figure class="worksheet">
@@ -65,30 +63,31 @@
         </div>
       </div>
     </section>
-    </div>
-    <section id="guide" class="wrap section" data-reveal>
-      <p class="eyebrow">시작하기</p>
-      <h2>첫 Export</h2>
+    <section id="guide" class="wrap section">
+      <div class="section-heading" data-reveal>
+        <p class="eyebrow">시작하기</p>
+        <h2>첫 Export</h2>
+      </div>
       <ol class="steps">
         <li data-reveal><h3>프로젝트 연결</h3><p>압축을 풀고 <code>DataToolGUI.exe</code>를 실행하세요. 엔진을 선택한 다음 프로젝트와 XLSX 원본 폴더를 지정하세요.</p></li>
         <li data-reveal><h3>테이블 작성</h3><p>새 XLSX 버튼으로 템플릿을 만드세요. 파일명 앞에 <code>DT_</code>가 자동으로 붙고, 타입 행에서 배열·enum·테이블 참조를 지정할 수 있습니다.</p></li>
         <li data-reveal><h3>검증 후 Export</h3><p>미리보기로 데이터를 확인하고 전체 또는 체크한 테이블을 Export하세요. Id가 중복되거나 참조 대상이 없으면 Export가 실패합니다.</p></li>
       </ol>
-      <p class="detail"><code>ref</code>는 다른 테이블에서 값을 가져오고, <code>keyref</code>는 입력값을 유지하면서 대상 테이블에 값이 있는지 검사합니다.</p>
+      <p class="detail" data-reveal><code>ref</code>는 다른 테이블에서 값을 가져오고, <code>keyref</code>는 입력값을 유지하면서 대상 테이블에 값이 있는지 검사합니다.</p>
     </section>
     <section id="engines" class="engine-band">
-      <div class="wrap section" data-reveal>
-        <h2>엔진별 Export 결과</h2>
+      <div class="wrap section">
+        <div class="section-heading" data-reveal><h2>엔진별 Export 결과</h2></div>
         <div class="engines">
-          <article><span class="engine-type">C#</span><h3>Unity</h3><p>C# 테이블 코드와 CSV, MessagePack 데이터를 생성합니다.</p><code>Assets/_Game/DataTables</code></article>
-          <article><span class="engine-type">C++</span><h3>Unreal Engine</h3><p>C++ 코드를 생성하고, 기본 설정에서는 Editor 타깃을 빌드해 UDataTable 에셋을 만듭니다. Export 전에 Unreal Editor를 닫아주세요.</p><code>Content/PJDevData/DataTables</code></article>
+          <article data-reveal><span class="engine-type">C#</span><h3>Unity</h3><p>C# 테이블 코드와 CSV, MessagePack 데이터를 생성합니다.</p><code>Assets/_Game/DataTables</code></article>
+          <article data-reveal><span class="engine-type">C++</span><h3>Unreal Engine</h3><p>C++ 코드를 생성하고, 기본 설정에서는 Editor 타깃을 빌드해 UDataTable 에셋을 만듭니다. Export 전에 Unreal Editor를 닫아주세요.</p><code>Content/PJDevData/DataTables</code></article>
         </div>
         <a class="text-link" href="https://github.com/Parkjung2016/CsvParserTool/blob/main/docs/ENGINE_EXPORT_ARCHITECTURE.md">엔진별 출력 경로와 코드 사용법</a>
       </div>
     </section>
-    <section id="cli" class="wrap section cli" data-reveal>
-      <div><h2>명령줄에서도 Export</h2><p><code>DataTool.exe</code>로 반복 작업이나 빌드 파이프라인에서 같은 검증과 Export를 실행할 수 있습니다.</p><a class="text-link" href="https://github.com/Parkjung2016/CsvParserTool/blob/main/docs/CLI.md">CLI 옵션과 엔진별 예제</a></div>
-      <div class="terminal">
+    <section id="cli" class="wrap section cli">
+      <div class="section-heading" data-reveal><h2>명령줄에서도 Export</h2><p><code>DataTool.exe</code>로 반복 작업이나 빌드 파이프라인에서 같은 검증과 Export를 실행할 수 있습니다.</p><a class="text-link" href="https://github.com/Parkjung2016/CsvParserTool/blob/main/docs/CLI.md">CLI 옵션과 엔진별 예제</a></div>
+      <div class="terminal" data-reveal>
         <div class="terminal-header"><span>PowerShell</span><button type="button" class="copy-command" hidden>복사</button><span class="sr-only" role="status" id="copy-status"></span></div>
         <pre tabindex="0" aria-label="Unity CLI Export 명령 예시"><code id="cli-command">DataTool.exe export &#96;
   --engine unity &#96;

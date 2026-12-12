@@ -10,7 +10,6 @@ from mathutils import Vector
 
 ACTION, OUTPUT, *OPTIONS = sys.argv[sys.argv.index("--") + 1:]
 POSTER = "--poster" in OPTIONS
-WEB_WAVE = "--web-wave" in OPTIONS
 FRAMES = 144
 TAU = math.tau
 
@@ -117,7 +116,7 @@ legs = [limb("Leg", root, .136, cream, midnight) for _ in range(2)]
 hands = [block("Mitten", (0, 0, 0), (.112, .105, .132), teal, .074, chest) for _ in range(2)]
 boots = [block("Boot", (0, 0, 0), (.152, .248, .115), cream, .091, root) for _ in range(2)]
 
-if not (POSTER or WEB_WAVE):
+if not POSTER:
     block("Platform", (0, 0, -.145), (3.7, 2.75, .14), (.10, .20, .25), .12)
     for index in range(-6, 7):
         block("Floor grid", (index * .48, 0, -.002), (.006, 2.65, .004), (.18, .32, .34), .002)
@@ -170,12 +169,7 @@ def apply_frame(_, __=None):
     reach = 0
     jump = 0
     twist = 0
-    if WEB_WAVE:
-        x = 0
-        stride = 0
-        yaw = .18 - .24 * move(t, .15, 1.25) + .22 * move(t, 2.15, 3.0)
-        wave = move(t, .05, .72) - move(t, 2.25, 3.05)
-    elif ACTION == "walk":
+    if ACTION == "walk":
         advance = move(t, .12, 2.35) - move(t, 4.05, 5.88)
         x = -1.18 + 2.15 * advance
         stride = (move(t, .08, .43) - move(t, 2.02, 2.4)) + (move(t, 4.02, 4.43) - move(t, 5.55, 5.92))
@@ -209,12 +203,6 @@ def apply_frame(_, __=None):
     chest.location.z = base-crouch
     chest.rotation_euler = (.16*crouch + .045*stride, .08*twist, .13*twist - .06*math.sin(phase)*stride)
     neck.rotation_euler = (-.08 + .16*crouch, .08*math.sin(TAU*t/3), -.19*yaw)
-    if WEB_WAVE:
-        neck.rotation_euler = (
-            -.08 + .13 * math.sin(t * TAU / 1.85),
-            .08 * math.sin(t * TAU / 2.5),
-            -.41 * move(t, .12, .96) + .68 * move(t, 1.10, 2.72),
-        )
     blink = 1 - .92*math.exp(-((t-2.02)/.065)**2) - .92*math.exp(-((t-4.7)/.065)**2)
     for pupil in eyes:
         pupil.scale.z = .102*blink
@@ -246,9 +234,6 @@ def apply_frame(_, __=None):
         rest = Vector((side*(.62+.13*twist*side), -.05-.21*swing*stride, -.49))
         if ACTION == "dance" or (ACTION == "walk" and side == -1):
             raised = Vector((side*(.84+.13*math.sin(t*TAU*3)), -.10, .46+.13*twist*side))
-            if WEB_WAVE:
-                sway = math.sin(t * TAU * 1.75)
-                raised = Vector((side * (.83 + .18 * sway), -.23, .66 + .09 * sway))
             rest = rest.lerp(raised, wave)
         if crate:
             rest = rest.lerp(grip_positions[i],reach)
@@ -257,10 +242,6 @@ def apply_frame(_, __=None):
         hands[i].rotation_euler.y = side*.14 + (side*.32*math.sin(t*TAU*3)*wave if wave else 0)
 
     angle = .22 + .13*math.cos(TAU*t/6)
-    if WEB_WAVE:
-        camera.location = (1.05, -8.4, 3.1)
-        camera.rotation_euler = (Vector((0, 0, 1.48))-camera.location).to_track_quat("-Z", "Y").to_euler()
-        return
     camera.location = (5*math.sin(angle), -8.4, 4.18)
     focus_height = 1.55 if ACTION == "dance" else 1.30
     camera.rotation_euler = (Vector((0, 0, focus_height))-camera.location).to_track_quat("-Z", "Y").to_euler()
@@ -270,15 +251,7 @@ bpy.app.handlers.frame_change_post.append(apply_frame)
 apply_frame(scene)
 output = Path(OUTPUT)
 output.mkdir(parents=True, exist_ok=True)
-if WEB_WAVE:
-    camera.data.ortho_scale = 3.55
-    scene.render.resolution_x, scene.render.resolution_y = 216, 270
-    scene.render.film_transparent = True
-    scene.render.image_settings.color_mode = "RGBA"
-    scene.frame_end, scene.frame_step = 78, 2
-    scene.render.filepath = str(output / "wave-")
-    bpy.ops.render.render(animation=True)
-elif POSTER:
+if POSTER:
     scene.frame_set(72)
     camera.location.x += root.location.x
     camera.rotation_euler = (Vector((root.location.x, 0, 1.48))-camera.location).to_track_quat("-Z", "Y").to_euler()
