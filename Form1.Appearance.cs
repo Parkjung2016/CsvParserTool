@@ -652,7 +652,6 @@ namespace CSVParserTool
             Label_ExportStatus.ForeColor = UITheme.TextPrimary;
             Label_ExportStatus.BackColor = UITheme.SurfaceMuted;
             SegmentedExportProgress_Export.Invalidate();
-            exportMiniGameForm?.ApplyTheme();
 
             splitOuter.BackColor = UITheme.Border;
             splitOuter.Panel1.BackColor = UITheme.AppBackground;

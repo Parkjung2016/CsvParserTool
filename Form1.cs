@@ -13,7 +13,6 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.WindowsAPICodePack.Dialogs;
 using Microsoft.WindowsAPICodePack.Taskbar;
-using CSVParserTool.MiniGames;
 using CSVParserTool.Exporting;
 
 namespace CSVParserTool
@@ -127,7 +126,6 @@ namespace CSVParserTool
         private bool exportExcelPhaseRan;
         private bool exportHasTableFailure;
         private int exportActivePhaseIndex = -1;
-        private ExportMiniGameForm exportMiniGameForm;
 
         public Form1()
         {

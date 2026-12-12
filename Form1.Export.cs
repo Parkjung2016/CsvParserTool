@@ -9,7 +9,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.WindowsAPICodePack.Dialogs;
-using CSVParserTool.MiniGames;
 using CSVParserTool.Exporting;
 
 namespace CSVParserTool
@@ -89,20 +88,18 @@ namespace CSVParserTool
                 string[] selectedStems = selectedTableStems?.ToArray();
                 ExportPlatform exportPlatform = currentExportPlatform;
 
-                // Open and paint the game before the CPU-heavy export begins. Show() only
-                // creates the window; painting happens after control returns to the message loop.
-                ShowExportMiniGame();
-                await PrepareExportMiniGameAsync();
-
-                Task<DataExportResult> exportTask = StartExportWorker(
-                    projectRoot,
-                    excelSourceFolder,
-                    refresh,
-                    version,
-                    removeOrphanArtifacts,
-                    selectedStems,
-                    exportPlatform);
-                DataExportResult result = await exportTask;
+                DataExportResult result;
+                using (ShowExportVideo())
+                {
+                    result = await StartExportWorker(
+                        projectRoot,
+                        excelSourceFolder,
+                        refresh,
+                        version,
+                        removeOrphanArtifacts,
+                        selectedStems,
+                        exportPlatform);
+                }
                 FlushPendingExportLogs();
 
                 FinishExportProgressUI(result);
@@ -167,15 +164,6 @@ namespace CSVParserTool
             }
         }
 
-        private async Task PrepareExportMiniGameAsync()
-        {
-            if (exportMiniGameForm == null || exportMiniGameForm.IsDisposed || !exportMiniGameForm.Visible)
-                return;
-
-            exportMiniGameForm.RenderFirstFrame();
-            await Task.Delay(32);
-        }
-
         private Task<DataExportResult> StartExportWorker(
             string projectRoot,
             string excelSourceFolder,
@@ -215,38 +203,23 @@ namespace CSVParserTool
                 TaskScheduler.Default);
         }
 
-        private void ShowExportMiniGame()
+        private ExportVideoForm ShowExportVideo()
         {
+            ExportVideoForm window = null;
             try
             {
-                if (exportMiniGameForm == null || exportMiniGameForm.IsDisposed)
-                {
-                    exportMiniGameForm = new ExportMiniGameForm(message => AddLog("미니게임 등록: " + message, LogLevel.Warning));
-                    if (Icon != null)
-                        exportMiniGameForm.Icon = (Icon)Icon.Clone();
-                    exportMiniGameForm.FormClosed += (_, __) => exportMiniGameForm = null;
-                }
-
-                exportMiniGameForm.StartExport();
-                if (!exportMiniGameForm.Visible)
-                    exportMiniGameForm.ShowCentered(this);
-                else
-                    exportMiniGameForm.BringToFront();
+                window = new ExportVideoForm(message => AddLog(message, LogLevel.Warning));
+                window.Show(this);
+                return window;
             }
             catch (Exception ex)
             {
-                exportMiniGameForm?.Dispose();
-                exportMiniGameForm = null;
-                AddLog("미니게임을 열지 못했습니다. Export는 계속 진행합니다: " + ex.Message, LogLevel.Warning);
+                window?.Dispose();
+                AddLog("Export 영상을 열지 못했습니다: " + ex.Message, LogLevel.Warning);
+                return null;
             }
         }
 
-        private void CompleteExportMiniGame(bool success, string message)
-        {
-            if (exportMiniGameForm == null || exportMiniGameForm.IsDisposed)
-                return;
-            exportMiniGameForm.CompleteExport(success, message);
-        }
         private void BeginExportProgressUI()
         {
             ClearExportTaskbarNotification();
@@ -274,7 +247,6 @@ namespace CSVParserTool
                     SetExportStep(exportActivePhaseIndex, SegmentedPhaseState.Failed);
                 StartExportCompletionAnimation(success: false);
                 ShowExportTaskbarNotification(success: false);
-                CompleteExportMiniGame(false, Label_ExportStatus.Text);
                 return;
             }
 
@@ -326,7 +298,6 @@ namespace CSVParserTool
             bool exportSucceeded = result.Ok && result.FailedCount == 0;
             StartExportCompletionAnimation(exportSucceeded);
             ShowExportTaskbarNotification(exportSucceeded);
-            CompleteExportMiniGame(exportSucceeded, Label_ExportStatus.Text);
         }
 
         private void ReportExportProgress(DataExportProgressInfo info)
@@ -339,12 +310,6 @@ namespace CSVParserTool
                 BeginInvoke(new Action(() => ReportExportProgress(info)));
                 return;
             }
-
-            string miniGameProgress = info.Kind == DataExportProgressKind.TableCompleted
-                ? $"테이블 Export {info.CompletedCount}/{info.TotalCount}" +
-                  (string.IsNullOrWhiteSpace(info.ItemName) ? "" : $" · {info.ItemName}")
-                : info.PhaseLabel;
-            exportMiniGameForm?.UpdateExportProgress(miniGameProgress);
 
             switch (info.Kind)
             {

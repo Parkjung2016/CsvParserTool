@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Xml;
 
 namespace CSVParserTool
@@ -31,7 +29,7 @@ namespace CSVParserTool
             public string ExportPlatformName = "Unity";
             public bool ExportPlatformSelected;
             public bool RemoveOrphanArtifactsOnExport = true;
-            public Dictionary<string, int> MiniGameHighScores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            public bool ExportVideoSoundEnabled = true;
         }
 
         public static string SettingsFilePath => Path.Combine(
@@ -116,29 +114,10 @@ namespace CSVParserTool
             set { EnsureLoaded(); current.RemoveOrphanArtifactsOnExport = value; }
         }
 
-        public static int GetMiniGameHighScore(string gameId, string difficultyId = null)
+        public static bool ExportVideoSoundEnabled
         {
-            EnsureLoaded();
-            string key = BuildMiniGameScoreKey(gameId, difficultyId);
-            lock (Sync)
-                return current.MiniGameHighScores.TryGetValue(key, out int score) ? score : 0;
-        }
-
-        /// <summary>메모리의 최고 기록만 갱신한다. 호출부에서 여러 갱신을 묶어 Save할 수 있다.</summary>
-        public static bool TryUpdateMiniGameHighScore(string gameId, string difficultyId, int score)
-        {
-            if (score < 0)
-                return false;
-
-            EnsureLoaded();
-            string key = BuildMiniGameScoreKey(gameId, difficultyId);
-            lock (Sync)
-            {
-                if (current.MiniGameHighScores.TryGetValue(key, out int previous) && previous >= score)
-                    return false;
-                current.MiniGameHighScores[key] = score;
-                return true;
-            }
+            get { EnsureLoaded(); return current.ExportVideoSoundEnabled; }
+            set { EnsureLoaded(); current.ExportVideoSoundEnabled = value; }
         }
 
         public static void Load()
@@ -227,6 +206,7 @@ namespace CSVParserTool
                 string exportPlatform = Read("ExportPlatform");
                 string exportPlatformSelected = Read("ExportPlatformSelected");
                 string removeOrphans = Read("RemoveOrphanArtifactsOnExport");
+                string exportVideoSound = Read("ExportVideoSoundEnabled");
                 if (projectRoot == null && excelSource == null && darkMode == null && themeName == null && exportVersion == null && removeOrphans == null)
                     return false;
 
@@ -244,18 +224,6 @@ namespace CSVParserTool
                         unityExcelSource = excelSource;
                     }
                 }
-                var miniGameHighScores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                foreach (XmlNode scoreNode in document.DocumentElement.SelectNodes("MiniGameHighScores/Score"))
-                {
-                    if (!(scoreNode is XmlElement scoreElement))
-                        continue;
-                    string key = scoreElement.GetAttribute("key");
-                    if (!string.IsNullOrWhiteSpace(key)
-                        && int.TryParse(scoreElement.GetAttribute("value"), out int value)
-                        && value >= 0)
-                        miniGameHighScores[key] = value;
-                }
-
                 snapshot = new Snapshot
                 {
                     ProjectRootPath = projectRoot ?? string.Empty,
@@ -272,7 +240,7 @@ namespace CSVParserTool
                         ? platformSelected
                         : exportPlatform != null,
                     RemoveOrphanArtifactsOnExport = !bool.TryParse(removeOrphans, out bool remove) || remove,
-                    MiniGameHighScores = miniGameHighScores
+                    ExportVideoSoundEnabled = !bool.TryParse(exportVideoSound, out bool soundEnabled) || soundEnabled
                 };
                 return true;
             }
@@ -302,16 +270,7 @@ namespace CSVParserTool
             Append(document, root, "ExportPlatform", snapshot.ExportPlatformName);
             Append(document, root, "ExportPlatformSelected", snapshot.ExportPlatformSelected.ToString());
             Append(document, root, "RemoveOrphanArtifactsOnExport", snapshot.RemoveOrphanArtifactsOnExport.ToString());
-
-            XmlElement highScores = document.CreateElement("MiniGameHighScores");
-            foreach (KeyValuePair<string, int> item in snapshot.MiniGameHighScores.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase))
-            {
-                XmlElement score = document.CreateElement("Score");
-                score.SetAttribute("key", item.Key);
-                score.SetAttribute("value", item.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                highScores.AppendChild(score);
-            }
-            root.AppendChild(highScores);
+            Append(document, root, "ExportVideoSoundEnabled", snapshot.ExportVideoSoundEnabled.ToString());
 
             using (XmlWriter writer = XmlWriter.Create(temporaryPath, new XmlWriterSettings
             {
@@ -328,13 +287,6 @@ namespace CSVParserTool
 
         private static bool IsUnreal(string platformName) =>
             string.Equals(platformName, "Unreal", StringComparison.OrdinalIgnoreCase);
-
-        private static string BuildMiniGameScoreKey(string gameId, string difficultyId)
-        {
-            string game = string.IsNullOrWhiteSpace(gameId) ? "unknown" : gameId.Trim().ToLowerInvariant();
-            string difficulty = string.IsNullOrWhiteSpace(difficultyId) ? "default" : difficultyId.Trim().ToLowerInvariant();
-            return game + "|" + difficulty;
-        }
 
         private static void Append(XmlDocument document, XmlElement root, string name, string value)
         {

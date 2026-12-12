@@ -224,8 +224,6 @@ namespace CSVParserTool
             exportLogFlushTimer.Dispose();
             exportNotifyIcon?.Dispose();
             exportNotifyIcon = null;
-            exportMiniGameForm?.Dispose();
-            exportMiniGameForm = null;
             previewCancellation?.Cancel();
             previewCancellation = null;
         }

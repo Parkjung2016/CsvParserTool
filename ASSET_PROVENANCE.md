@@ -15,6 +15,15 @@ image-generation tools. The generated images were locally processed to remove
 their flat background, crop transparent margins, and produce application-ready
 PNG files.
 
+The three `assets/videos/export-loop-mascot-*.mp4` clips reuse those mascot PNGs in
+locally animated scenes. The backgrounds, props, and audio were created
+procedurally for the clips.
+
+The three `assets/videos/export-loop-mascot-3d-*.mp4` clips feature a 3D
+interpretation of the PJDev mascot. The model, joint motion, props, and camera
+were created with `scripts/Render-ExportMascot.py` and rendered in Blender. Audio
+was synthesized for the clips.
+
 ## Application icon
 
 `assets/pjdev-icon-source.png`, `assets/pjdev-icon-source-square.png`, and
