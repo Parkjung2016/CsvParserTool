@@ -572,7 +572,8 @@ namespace CSVParserTool
                 Subheading("Id로 한 행 조회");
                 Code("StatDefinitionData row =\n    GlobalDataContainer.Instance.GetStatDefinitionData(1);\n\nif (GlobalDataContainer.Instance.TryGetStatDefinitionData(1, out var found))\n{\n    // found 사용\n}");
                 Subheading("가공 데이터 — InfoStorage");
-                Code("var stats = new GameStatInfoStorage(\n    GlobalDataContainer.Instance.StatDefinitionData);\nInfoStorageRegistry.Register(stats);\n\nawait GlobalDataContainer.Instance.LoadAllAsync();\nGameStatInfoStorage loaded = InfoStorageRegistry.Get<GameStatInfoStorage>();");
+                Code("var stats = new GameStatInfoStorage(\n    GlobalDataContainer.Instance.StatDefinitionData);\nInfoStorageRegistry.Register(stats);\n\nawait GlobalDataContainer.Instance.LoadAllAsync();\nGameStatInfoStorage loaded = GameStatInfoStorage.GetRequired();");
+                Note("GetRequired()를 사용하려면 InfoStorageBase<StatDefinitionData, GameStatInfoStorage>를 상속합니다. 초기화가 끝나지 않았으면 InvalidOperationException이 발생합니다.");
                 Note("InfoStorage는 LoadAllAsync() 전에 한 번 등록합니다. UniTask가 없는 프로젝트에서는 LoadAll()을 사용합니다.");
             }
         }
