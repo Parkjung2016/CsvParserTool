@@ -43,30 +43,15 @@ public static class CsvClassGenerator
         if (string.IsNullOrWhiteSpace(xlsxPath) || !File.Exists(xlsxPath))
             throw new FileNotFoundException("XLSX not found.", xlsxPath);
 
-        string temp = Path.Combine(Path.GetTempPath(), "DataToolCsv_" + Guid.NewGuid().ToString("N") + ".csv");
-        try
-        {
-            XlsxToCsvConverter.ExportFirstWorksheetToCsv(xlsxPath, temp);
-            string stem = string.IsNullOrWhiteSpace(fileNameWithoutExtension)
-                ? Path.GetFileNameWithoutExtension(xlsxPath)
-                : fileNameWithoutExtension;
-            string className = DataRecordClassNameFromFileBaseName(stem);
-            return CsvTableParser.Parse(temp, className, options);
-        }
-        finally
-        {
-            try
-            {
-                if (File.Exists(temp))
-                    File.Delete(temp);
-            }
-            catch
-            {
-            }
-        }
+        XlsxTableSource source = XlsxToCsvConverter.ReadTableSource(xlsxPath);
+        string stem = string.IsNullOrWhiteSpace(fileNameWithoutExtension)
+            ? Path.GetFileNameWithoutExtension(xlsxPath)
+            : fileNameWithoutExtension;
+        string className = DataRecordClassNameFromFileBaseName(stem);
+        return CsvTableParser.ParseLines(source.Lines, className, options, source);
     }
 
-    /// <summary>XLSX 첫 시트를 임시 CSV로 내보낸 뒤 <see cref="GenerateTableContainerFile(CsvTableParseResult)"/> 와 동일.</summary>
+    /// <summary>XLSX 첫 시트를 읽어 테이블 컨테이너 코드를 생성합니다.</summary>
     public static string GenerateTableContainerFileFromXlsx(string xlsxPath)
     {
         string stem = Path.GetFileNameWithoutExtension(xlsxPath);
@@ -201,15 +186,15 @@ public static class CsvClassGenerator
         int maxRows,
         CsvParseOptions options)
     {
-        string[] lines = PreviewWorkbookCache.GetLines(xlsxPath, maxRows);
+        XlsxTableSource source = PreviewWorkbookCache.GetSource(xlsxPath, maxRows);
 
-        if (lines.Length < 1)
+        if (source.Lines.Length < 1)
             throw new InvalidOperationException("Preview requires at least a header row.");
 
         string sheetName = Path.GetFileNameWithoutExtension(xlsxPath);
         string className = DataRecordClassNameFromFileBaseName(
             string.IsNullOrWhiteSpace(sheetName) ? "Sheet" : sheetName);
-        return CsvTableParser.ParseLines(lines, className, options);
+        return CsvTableParser.ParseLines(source.Lines, className, options, source);
     }
 
     public static string GenerateTableContainerFile(string csvPath, string classNameOverride = null, CsvParseOptions options = null) =>

@@ -23,6 +23,7 @@ internal static class Program
         Check("Missing keyref is rejected", MissingReferenceRejected);
         Check("Unchanged generated file keeps timestamp", UnchangedFileKeepsTimestamp);
         Check("Repeated XLSX preview uses cache", RepeatedPreviewUsesCache);
+        Check("Missing XLSX type reports the original worksheet cell", MissingXlsxTypeReportsCell);
         Check("Unity and Unreal targets resolve stable layouts", EngineTargetLayouts);
         Check("Unity and Unreal cleanup removes only generated artifacts", CleanupGeneratedArtifacts);
         Check("Unreal row header maps common types", UnrealRowHeaderGeneration);
@@ -37,6 +38,41 @@ internal static class Program
     {
         try { test(); Console.WriteLine($"[OK] {name}"); }
         catch (Exception ex) { failures++; Console.WriteLine($"[ERROR] {name}: {ex.GetBaseException().Message}"); }
+    }
+
+    private static void MissingXlsxTypeReportsCell()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"DT_TypeLocation_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var workbook = new XLWorkbook())
+            {
+                var sheet = workbook.Worksheets.Add("Data Sheet");
+                sheet.Cell("C5").Value = "#설명";
+                sheet.Cell("D5").Value = "Id";
+                sheet.Cell("F5").Value = "Name";
+                sheet.Cell("D6").Value = "1.0.0";
+                sheet.Cell("F6").Value = "1.0.0";
+                sheet.Cell("D7").Value = "int";
+                sheet.Cell("F7").Value = "string";
+                sheet.Cell("D8").Value = 1;
+                sheet.Cell("E8").Value = "unexpected";
+                workbook.SaveAs(path);
+            }
+            string expected = Path.GetFileName(path) + " · Data Sheet!E7";
+            void Verify(Action parse)
+            {
+                try { parse(); }
+                catch (InvalidOperationException ex) when (ex.Message.Contains(expected)) { return; }
+                throw new InvalidOperationException("Expected the workbook name and original type-cell address: " + expected);
+            }
+            Verify(() => CsvClassGenerator.ParseTableFromXlsx(path));
+            Verify(() => CsvClassGenerator.GeneratePreviewFromXlsxFast(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static void CreateUnrealProject(string root, string projectName, string moduleName)

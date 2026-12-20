@@ -279,6 +279,10 @@ namespace CSVParserTool
                                 fileName,
                                 parseOptions);
                         }
+                        catch (XlsxCellValidationException ex)
+                        {
+                            parseErrors.Add(ex.Message);
+                        }
                         catch (Exception ex)
                         {
                             parseErrors.Add($"{Path.GetFileName(csvPath)}: {ex.Message}");

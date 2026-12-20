@@ -15,13 +15,21 @@ namespace CSVParserTool
         private const string SpreadsheetNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         private const string OfficeRelationshipNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-        public static string ReadFirstWorksheetAsCsv(string xlsxPath, int maxRows)
+        internal static List<List<string>> ReadFirstWorksheetRows(string xlsxPath, int maxRows)
+            => ReadFirstWorksheetRows(xlsxPath, maxRows, out _, null);
+
+        internal static XlsxTableSource ReadTableSource(string xlsxPath, int maxRows)
         {
-            List<List<string>> rows = ReadFirstWorksheetRows(xlsxPath, maxRows);
-            return BuildCsv(rows);
+            var rowNumbers = new List<int>();
+            var rows = ReadFirstWorksheetRows(xlsxPath, maxRows, out string sheetName, rowNumbers);
+            int firstColumn = rows.Select(row => row.FindIndex(cell => !string.IsNullOrEmpty(cell)))
+                .Where(column => column >= 0).DefaultIfEmpty(0).Min();
+            return new XlsxTableSource(xlsxPath, sheetName, BuildLines(rows, firstColumn),
+                rowNumbers.ToArray(), firstColumn: firstColumn + 1);
         }
 
-        internal static List<List<string>> ReadFirstWorksheetRows(string xlsxPath, int maxRows)
+        private static List<List<string>> ReadFirstWorksheetRows(
+            string xlsxPath, int maxRows, out string sheetName, List<int> rowNumbers)
         {
             if (string.IsNullOrWhiteSpace(xlsxPath) || !File.Exists(xlsxPath))
                 throw new FileNotFoundException("XLSX not found.", xlsxPath);
@@ -38,11 +46,11 @@ namespace CSVParserTool
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false))
             {
                 List<string> sharedStrings = ReadSharedStrings(archive);
-                string relationshipId = ReadFirstSheetRelationshipId(archive);
+                string relationshipId = ReadFirstSheetRelationshipId(archive, out sheetName);
                 string worksheetPath = ResolveWorksheetPath(archive, relationshipId);
                 ZipArchiveEntry worksheet = FindEntry(archive, worksheetPath)
                     ?? throw new InvalidDataException("XLSX first worksheet XML was not found.");
-                return ReadRows(worksheet, sharedStrings, maxRows);
+                return ReadRows(worksheet, sharedStrings, maxRows, rowNumbers);
             }
         }
 
@@ -76,8 +84,9 @@ namespace CSVParserTool
             return result;
         }
 
-        private static string ReadFirstSheetRelationshipId(ZipArchive archive)
+        private static string ReadFirstSheetRelationshipId(ZipArchive archive, out string sheetName)
         {
+            sheetName = null;
             ZipArchiveEntry entry = FindEntry(archive, "xl/workbook.xml");
             if (entry == null)
                 return null;
@@ -88,7 +97,10 @@ namespace CSVParserTool
                 while (reader.Read())
                 {
                     if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "sheet")
+                    {
+                        sheetName = reader.GetAttribute("name");
                         return reader.GetAttribute("id", OfficeRelationshipNs);
+                    }
                 }
             }
             return null;
@@ -126,9 +138,11 @@ namespace CSVParserTool
         private static List<List<string>> ReadRows(
             ZipArchiveEntry worksheet,
             IReadOnlyList<string> sharedStrings,
-            int maxRows)
+            int maxRows,
+            List<int> rowNumbers)
         {
             var rows = new List<List<string>>(Math.Min(maxRows, 64));
+            int rowNumber = 0;
             using (Stream stream = worksheet.Open())
             using (XmlReader reader = CreateReader(stream))
             {
@@ -137,6 +151,9 @@ namespace CSVParserTool
                     if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "row")
                         continue;
 
+                    rowNumber = int.TryParse(reader.GetAttribute("r"), out int numberedRow)
+                        ? numberedRow : rowNumber + 1;
+                    rowNumbers?.Add(rowNumber);
                     var cells = new List<string>();
                     using (XmlReader row = reader.ReadSubtree())
                     {
@@ -207,21 +224,24 @@ namespace CSVParserTool
             return letters == 0 ? -1 : index - 1;
         }
 
-        private static string BuildCsv(IReadOnlyList<List<string>> rows)
+        private static string[] BuildLines(IReadOnlyList<List<string>> rows, int firstColumn)
         {
             int columnCount = rows.Count == 0 ? 0 : rows.Max(row => row.Count);
             var result = new StringBuilder();
-            foreach (List<string> row in rows)
+            var lines = new string[rows.Count];
+            for (int i = 0; i < rows.Count; i++)
             {
-                for (int column = 0; column < columnCount; column++)
+                List<string> row = rows[i];
+                for (int column = firstColumn; column < columnCount; column++)
                 {
-                    if (column > 0)
+                    if (column > firstColumn)
                         result.Append(',');
                     AppendCsvCell(result, column < row.Count ? row[column] : string.Empty);
                 }
-                result.AppendLine();
+                lines[i] = result.ToString();
+                result.Clear();
             }
-            return result.ToString();
+            return lines;
         }
 
         private static void AppendCsvCell(StringBuilder result, string value)

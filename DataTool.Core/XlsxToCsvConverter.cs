@@ -192,6 +192,7 @@ namespace CSVParserTool
             {
                 string[] cells = ReadWorksheetRowCells(ws, r, c0, c1);
                 AppendExportRowCsv(sb, CsvTableParser.FilterExportColumns(cells, keepMask));
+                sb.AppendLine();
             }
 
             return sb.ToString();
@@ -233,8 +234,6 @@ namespace CSVParserTool
                     sb.Append(',');
                 sb.Append(EscapeCsv(cells[i] ?? string.Empty));
             }
-
-            sb.AppendLine();
         }
 
 
@@ -263,6 +262,37 @@ namespace CSVParserTool
 
                 var subset = ws.Range(r0, c0, r1, c1);
                 return BuildExportCsvFromWorksheet(ws, subset);
+            }
+        }
+
+        internal static XlsxTableSource ReadTableSource(string xlsxPath)
+        {
+            using (var fs = OpenXlsxReadStreamShared(xlsxPath))
+            using (var wb = new XLWorkbook(fs))
+            {
+                var ws = wb.Worksheets.FirstOrDefault()
+                    ?? throw new InvalidOperationException("Workbook has no worksheets.");
+                var used = ws.RangeUsed();
+                if (used == null)
+                    return new XlsxTableSource(xlsxPath, ws.Name, Array.Empty<string>(), Array.Empty<int>());
+
+                int c0 = used.FirstColumn().ColumnNumber();
+                int c1 = used.LastColumn().ColumnNumber();
+                int r0 = used.FirstRow().RowNumber();
+                int r1 = used.LastRow().RowNumber();
+                int headerRow = TryFindHeaderRow(ws, r0, r1, c0, c1);
+                bool[] keepMask = CsvTableParser.BuildExportColumnKeepMask(ReadWorksheetRowCells(ws, headerRow, c0, c1));
+                int[] columns = Enumerable.Range(c0, keepMask.Length).Where(column => keepMask[column - c0]).ToArray();
+                int[] rows = Enumerable.Range(r0, r1 - r0 + 1).ToArray();
+                var lines = new string[rows.Length];
+                var line = new StringBuilder();
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    AppendExportRowCsv(line, CsvTableParser.FilterExportColumns(ReadWorksheetRowCells(ws, rows[i], c0, c1), keepMask));
+                    lines[i] = line.ToString();
+                    line.Clear();
+                }
+                return new XlsxTableSource(xlsxPath, ws.Name, lines, rows, columns);
             }
         }
     }

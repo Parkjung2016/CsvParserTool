@@ -167,7 +167,11 @@ namespace CSVParserTool
             return ParseLines(ReadAllLinesSafe(csvPath), className, options);
         }
 
-        public static CsvTableParseResult ParseLines(string[] lines, string className, CsvParseOptions options = null)
+        public static CsvTableParseResult ParseLines(string[] lines, string className, CsvParseOptions options = null) =>
+            ParseLines(lines, className, options, null);
+
+        internal static CsvTableParseResult ParseLines(
+            string[] lines, string className, CsvParseOptions options, XlsxTableSource source)
         {
             if (lines == null || lines.Length == 0)
                 throw new InvalidOperationException("CSV is empty.");
@@ -209,7 +213,7 @@ namespace CSVParserTool
 
             string[] versionCells = rowAfterHeader;
             string[] typeProbe = FilterExportColumns(SplitCsvLine(lines[tableLineIndexes[2]]), noteKeepMask);
-            EnsureCompleteTypeRow(typeProbe, headers);
+            EnsureCompleteTypeRow(typeProbe, headers, source, tableLineIndexes[2], noteKeepMask);
             if (!CsvColumnTypes.LooksLikeTypeRow(typeProbe, headers))
             {
                 throw new InvalidOperationException(
@@ -490,13 +494,30 @@ namespace CSVParserTool
             return result.ToArray();
         }
 
-        private static void EnsureCompleteTypeRow(string[] typeCells, string[] headers)
+        private static void EnsureCompleteTypeRow(
+            string[] typeCells, string[] headers, XlsxTableSource source, int lineIndex, bool[] keepMask)
         {
             for (int i = 0; i < headers.Length; i++)
             {
                 string cell = i < typeCells.Length ? typeCells[i]?.Trim() ?? string.Empty : string.Empty;
                 if (string.IsNullOrEmpty(cell))
                 {
+                    if (source != null)
+                    {
+                        int column = 0;
+                        int kept = 0;
+                        for (; column < keepMask.Length; column++)
+                        {
+                            if (keepMask[column] && kept++ == i)
+                                break;
+                        }
+                        string location = source.FormatCell(lineIndex, column);
+                        string header = string.IsNullOrEmpty(headers[i])
+                            ? "열 이름과 타입이 비어 있습니다. 헤더와 타입을 지정하세요."
+                            : $"'{headers[i]}' 열의 타입이 비어 있습니다. int, string, enum:타입명, int[] 등 타입을 지정하세요.";
+                        throw new XlsxCellValidationException($"{location}: {header}");
+                    }
+
                     throw new InvalidOperationException(
                         $"3행 타입이 비어 있습니다. 열 '{headers[i]}'에 int, string, enum:타입명, int[] 등 타입을 지정하세요.");
                 }

@@ -9,16 +9,16 @@ namespace CSVParserTool
     internal static class PreviewWorkbookCache
     {
         private const int MaxEntries = 96;
-        private static readonly ConcurrentDictionary<string, Lazy<string[]>> LinesByFileVersion =
-            new ConcurrentDictionary<string, Lazy<string[]>>(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, Lazy<XlsxTableSource>> SourcesByFileVersion =
+            new ConcurrentDictionary<string, Lazy<XlsxTableSource>>(StringComparer.OrdinalIgnoreCase);
 
-        public static string[] GetLines(string xlsxPath, int maxRows)
+        public static XlsxTableSource GetSource(string xlsxPath, int maxRows)
         {
             string key = BuildKey(xlsxPath, maxRows);
             TrimIfNeeded();
-            Lazy<string[]> lazy = LinesByFileVersion.GetOrAdd(key, _ =>
-                new Lazy<string[]>(
-                    () => ReadLines(xlsxPath, maxRows),
+            Lazy<XlsxTableSource> lazy = SourcesByFileVersion.GetOrAdd(key, _ =>
+                new Lazy<XlsxTableSource>(
+                    () => XlsxPreviewReader.ReadTableSource(xlsxPath, maxRows),
                     LazyThreadSafetyMode.ExecutionAndPublication));
             try
             {
@@ -26,7 +26,7 @@ namespace CSVParserTool
             }
             catch
             {
-                LinesByFileVersion.TryRemove(key, out _);
+                SourcesByFileVersion.TryRemove(key, out _);
                 throw;
             }
         }
@@ -39,18 +39,10 @@ namespace CSVParserTool
                 info.Length.ToString(), "|", maxRows.ToString());
         }
 
-        private static string[] ReadLines(string xlsxPath, int maxRows)
-        {
-            string csv = XlsxPreviewReader.ReadFirstWorksheetAsCsv(xlsxPath, maxRows);
-            return csv.Replace("\r\n", "\n")
-                .Replace('\r', '\n')
-                .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
-        }
-
         private static void TrimIfNeeded()
         {
-            if (LinesByFileVersion.Count >= MaxEntries)
-                LinesByFileVersion.Clear();
+            if (SourcesByFileVersion.Count >= MaxEntries)
+                SourcesByFileVersion.Clear();
         }
     }
 }
