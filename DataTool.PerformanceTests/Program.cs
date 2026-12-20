@@ -24,6 +24,7 @@ internal static class Program
         Check("Unchanged generated file keeps timestamp", UnchangedFileKeepsTimestamp);
         Check("Repeated XLSX preview uses cache", RepeatedPreviewUsesCache);
         Check("Missing XLSX type reports the original worksheet cell", MissingXlsxTypeReportsCell);
+        Check("XLSX Id and reference errors report original cells in preview and export", XlsxValidationReportsCells);
         Check("Unity and Unreal targets resolve stable layouts", EngineTargetLayouts);
         Check("Unity and Unreal cleanup removes only generated artifacts", CleanupGeneratedArtifacts);
         Check("Unreal row header maps common types", UnrealRowHeaderGeneration);
@@ -72,6 +73,87 @@ internal static class Program
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    private static void XlsxValidationReportsCells()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "DataToolValidation_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "Assets"));
+            Directory.CreateDirectory(Path.Combine(root, "ProjectSettings"));
+            string folder = Path.Combine(root, "Xlsx");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "DT_Source.xlsx");
+            using (var target = new XLWorkbook())
+            {
+                var sheet = target.Worksheets.Add("Target");
+                sheet.Cell("A1").Value = "Id";
+                sheet.Cell("B1").Value = "Name";
+                sheet.Cell("A2").Value = "1.0.0";
+                sheet.Cell("B2").Value = "1.0.0";
+                sheet.Cell("A3").Value = "int";
+                sheet.Cell("B3").Value = "string";
+                sheet.Cell("A4").Value = 1;
+                sheet.Cell("B4").Value = "Health";
+                target.SaveAs(Path.Combine(folder, "DT_Target.xlsx"));
+            }
+
+            void Verify(string type, int lastId, string value, params string[] locations)
+            {
+                using (var workbook = new XLWorkbook())
+                {
+                    var sheet = workbook.Worksheets.Add("Source Sheet");
+                    sheet.Cell("C5").Value = "#Note";
+                    sheet.Cell("D5").Value = "Future";
+                    sheet.Cell("E5").Value = "Id";
+                    sheet.Cell("F5").Value = "Value";
+                    sheet.Cell("D6").Value = "2.0.0";
+                    sheet.Cell("E6").Value = "1.0.0";
+                    sheet.Cell("F6").Value = "1.0.0";
+                    sheet.Cell("D7").Value = "string";
+                    sheet.Cell("E7").Value = "int";
+                    sheet.Cell("F7").Value = type;
+                    for (int row = 8; row <= 80; row++)
+                    {
+                        sheet.Cell(row, 5).Value = row == 80 ? lastId : row - 7;
+                        sheet.Cell(row, 6).Value = row == 80 ? value : type.StartsWith("keyref") ? "Health" : "1";
+                    }
+                    workbook.SaveAs(path);
+                }
+
+                void AssertLocations(string message)
+                {
+                    foreach (string location in locations)
+                    {
+                        if (message == null || !message.Contains("DT_Source.xlsx · Source Sheet!" + location))
+                            throw new InvalidOperationException($"Expected {location} in: {message}");
+                    }
+                }
+
+                string previewError = null;
+                try { CsvClassGenerator.GenerateValidatedPreviewFromXlsx(path, folder, "1.0.0", CancellationToken.None); }
+                catch (InvalidOperationException ex) { previewError = ex.Message; }
+                AssertLocations(previewError);
+
+                DataExportResult result = DataExportService.RunExport(root, folder, true, null, exportVersion: "1.0.0");
+                if (result.Ok)
+                    throw new InvalidOperationException("Invalid workbook was exported.");
+                AssertLocations(result.ErrorMessage);
+            }
+
+            Verify("string", 1, "Value", "E8", "E80");
+            Verify("ref Target.Name", 100, "999", "F80");
+            Verify("keyref Target.Name", 100, "Missing", "F80");
+            Verify("ref Target.Missing", 100, "1", "F7");
+            Verify("keyref Missing.Name", 100, "Health", "F7");
+            Verify("ref Target", 100, "1", "F7");
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
         }
     }
 

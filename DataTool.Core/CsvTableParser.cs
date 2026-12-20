@@ -35,6 +35,20 @@ namespace CSVParserTool
         private readonly Dictionary<string, IReadOnlyList<string>> enumMembers;
         public IReadOnlyDictionary<string, IReadOnlyList<string>> EnumMembers => enumMembers;
         public IReadOnlyList<string[]> DataRows { get; }
+        internal XlsxTableSource WorkbookSource { get; set; }
+        internal int[] SourceColumns { get; set; }
+        internal int[] DataLineIndexes { get; set; }
+        internal int TypeLineIndex { get; set; }
+        internal int HeaderLineIndex { get; set; }
+
+        internal string FormatDataCell(int row, int column) =>
+            WorkbookSource?.FormatCell(DataLineIndexes[row], SourceColumns[column]);
+
+        internal string FormatTypeCell(int column) =>
+            WorkbookSource?.FormatCell(TypeLineIndex, SourceColumns[column]);
+
+        internal string FormatHeaderCell(int column) =>
+            WorkbookSource?.FormatCell(HeaderLineIndex, SourceColumns[column]);
 
         public CsvTableParseResult(
             string className,
@@ -182,6 +196,8 @@ namespace CSVParserTool
 
             string[] rawHeader = SplitCsvLine(lines[tableLineIndexes[0]]);
             bool[] noteKeepMask = BuildExportColumnKeepMask(rawHeader);
+            int[] sourceColumns = source == null ? null : Enumerable.Range(0, noteKeepMask.Length)
+                .Where(i => noteKeepMask[i]).ToArray();
             string[] headers = FilterExportColumns(rawHeader, noteKeepMask);
             for (int i = 0; i < headers.Length; i++)
                 headers[i] = headers[i]?.Trim() ?? string.Empty;
@@ -213,8 +229,8 @@ namespace CSVParserTool
 
             string[] versionCells = rowAfterHeader;
             string[] typeProbe = FilterExportColumns(SplitCsvLine(lines[tableLineIndexes[2]]), noteKeepMask);
-            EnsureCompleteTypeRow(typeProbe, headers, source, tableLineIndexes[2], noteKeepMask);
-            if (!CsvColumnTypes.LooksLikeTypeRow(typeProbe, headers))
+            EnsureCompleteTypeRow(typeProbe, headers, source, tableLineIndexes[2], sourceColumns);
+            if (source == null && !CsvColumnTypes.LooksLikeTypeRow(typeProbe, headers))
             {
                 throw new InvalidOperationException(
                     "3행이 타입 행이 아닙니다. 각 열에 int, string, enum:타입명, int[], ref 테이블.컬럼, keyref 테이블.컬럼 등을 지정하세요.");
@@ -233,18 +249,27 @@ namespace CSVParserTool
             {
                 string header = headers[i];
                 string typeCell = i < explicitTypeCells.Length ? explicitTypeCells[i] : string.Empty;
-                if (TryParseReferenceType(typeCell, out CsvColumnReference reference))
+                try
                 {
-                    columnReferences[i] = reference;
-                    columnTypes[i] = "string";
+                    if (TryParseReferenceType(typeCell, out CsvColumnReference reference))
+                    {
+                        columnReferences[i] = reference;
+                        columnTypes[i] = "string";
+                    }
+                    else
+                    {
+                        columnTypes[i] = ResolveExplicitColumnType(typeCell, header);
+                    }
                 }
-                else
+                catch (InvalidOperationException ex) when (source != null)
                 {
-                    columnTypes[i] = ResolveExplicitColumnType(typeCell, header);
+                    throw new XlsxCellValidationException($"{source.FormatCell(tableLineIndexes[typeLineTableIndex], sourceColumns[i])}: {ex.Message}");
                 }
             }
 
             bool[] versionKeepMask = BuildVersionColumnKeepMask(headers, versionCells, options?.ExportVersion);
+            if (sourceColumns != null)
+                sourceColumns = sourceColumns.Where((_, i) => versionKeepMask[i]).ToArray();
             headers = FilterColumnsByMask(headers, versionKeepMask);
             columnTypes = FilterColumnsByMask(columnTypes, versionKeepMask);
             columnReferences = FilterColumnsByMask(columnReferences, versionKeepMask);
@@ -256,6 +281,7 @@ namespace CSVParserTool
                 throw new InvalidOperationException("Export 결과에 Id 컬럼이 필요합니다.");
 
             var dataRows = new List<string[]>();
+            var dataLineIndexes = source == null ? null : new List<int>();
             for (int t = firstDataTableIndex; t < tableLineIndexes.Count; t++)
             {
                 string[] row = FilterExportColumns(SplitCsvLine(lines[tableLineIndexes[t]]), noteKeepMask);
@@ -264,18 +290,26 @@ namespace CSVParserTool
                     continue;
 
                 dataRows.Add(filteredRow);
+                dataLineIndexes?.Add(tableLineIndexes[t]);
             }
 
-            ValidateUniqueIds(className, headers, columnTypes, dataRows);
-
-            return new CsvTableParseResult(
+            var table = new CsvTableParseResult(
                 className,
                 headers,
                 columnTypes,
                 columnReferences,
                 Array.Empty<string>(),
                 new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal),
-                dataRows);
+                dataRows)
+            {
+                WorkbookSource = source,
+                SourceColumns = sourceColumns,
+                HeaderLineIndex = tableLineIndexes[0],
+                TypeLineIndex = tableLineIndexes[typeLineTableIndex],
+                DataLineIndexes = dataLineIndexes?.ToArray()
+            };
+            ValidateUniqueIds(table);
+            return table;
         }
 
         /// <summary>배포용 CSV 문자열 — 헤더·데이터 행만 (버전·타입 행·# 열 제외, Export 버전 필터 반영).</summary>
@@ -322,36 +356,39 @@ namespace CSVParserTool
                 BuildDeployedCsv(table, transformCell),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         }
-        private static void ValidateUniqueIds(
-            string className,
-            string[] headers,
-            string[] columnTypes,
-            IReadOnlyList<string[]> dataRows)
+        private static void ValidateUniqueIds(CsvTableParseResult table)
         {
-            int idColumn = FindIdColumnIndex(headers);
-            if (idColumn < 0 || dataRows == null)
+            int idColumn = FindIdColumnIndex(table.Headers);
+            if (idColumn < 0)
                 return;
 
-            string idType = idColumn < columnTypes.Length ? columnTypes[idColumn] : "string";
+            string idType = table.ColumnTypes[idColumn];
             var firstRowById = new Dictionary<string, int>(StringComparer.Ordinal);
-            for (int row = 0; row < dataRows.Count; row++)
+            for (int row = 0; row < table.DataRows.Count; row++)
             {
-                string[] cells = dataRows[row];
+                string[] cells = table.DataRows[row];
                 string rawId = cells != null && idColumn < cells.Length
                     ? cells[idColumn]
                     : string.Empty;
                 if (string.IsNullOrWhiteSpace(rawId))
                 {
+                    string location = table.FormatDataCell(row, idColumn);
+                    if (location != null)
+                        throw new XlsxCellValidationException($"{location}: Id가 비어 있습니다. Id는 반드시 입력해야 합니다.");
                     throw new InvalidOperationException(
-                        $"{className}: 데이터 {row + 1}번째 행의 Id가 비어 있습니다. Id는 반드시 입력해야 합니다.");
+                        $"{table.ClassName}: 데이터 {row + 1}번째 행의 Id가 비어 있습니다. Id는 반드시 입력해야 합니다.");
                 }
 
                 string normalizedId = NormalizeIdForUniqueness(rawId, idType);
                 if (firstRowById.TryGetValue(normalizedId, out int firstRow))
                 {
-                    string displayId = string.IsNullOrWhiteSpace(rawId) ? "(빈 값)" : rawId.Trim();
+                    string displayId = rawId.Trim();
+                    string location = table.FormatDataCell(row, idColumn);
+                    if (location != null)
+                        throw new XlsxCellValidationException(
+                            $"{location}: Id '{displayId}'가 중복되었습니다. 처음 입력된 셀: {table.FormatDataCell(firstRow, idColumn)}.");
                     throw new InvalidOperationException(
-                        $"{className}: Id '{displayId}'가 중복되었습니다. " +
+                        $"{table.ClassName}: Id '{displayId}'가 중복되었습니다. " +
                         $"데이터 {firstRow + 1}번째 행과 {row + 1}번째 행의 Id는 서로 달라야 합니다.");
                 }
 
@@ -495,7 +532,7 @@ namespace CSVParserTool
         }
 
         private static void EnsureCompleteTypeRow(
-            string[] typeCells, string[] headers, XlsxTableSource source, int lineIndex, bool[] keepMask)
+            string[] typeCells, string[] headers, XlsxTableSource source, int lineIndex, int[] sourceColumns)
         {
             for (int i = 0; i < headers.Length; i++)
             {
@@ -504,14 +541,7 @@ namespace CSVParserTool
                 {
                     if (source != null)
                     {
-                        int column = 0;
-                        int kept = 0;
-                        for (; column < keepMask.Length; column++)
-                        {
-                            if (keepMask[column] && kept++ == i)
-                                break;
-                        }
-                        string location = source.FormatCell(lineIndex, column);
+                        string location = source.FormatCell(lineIndex, sourceColumns[i]);
                         string header = string.IsNullOrEmpty(headers[i])
                             ? "열 이름과 타입이 비어 있습니다. 헤더와 타입을 지정하세요."
                             : $"'{headers[i]}' 열의 타입이 비어 있습니다. int, string, enum:타입명, int[] 등 타입을 지정하세요.";

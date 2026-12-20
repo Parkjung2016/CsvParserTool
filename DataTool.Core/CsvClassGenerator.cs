@@ -105,7 +105,7 @@ public static class CsvClassGenerator
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        CsvTableParseResult selected = ParsePreviewTableFromXlsx(xlsxPath, 64, options);
+        CsvTableParseResult selected = ParsePreviewTableFromXlsx(xlsxPath, int.MaxValue, options);
         string enumWorkbook = EnumCatalogService.FindWorkbook(folder);
         EnumCatalog enumCatalog = string.IsNullOrEmpty(enumWorkbook)
             ? null
@@ -121,7 +121,6 @@ public static class CsvClassGenerator
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        selected = ParsePreviewTableFromXlsx(xlsxPath, int.MaxValue, options);
         var tablesByClass = new Dictionary<string, CsvTableParseResult>(StringComparer.OrdinalIgnoreCase)
         {
             [selected.ClassName] = selected
