@@ -62,7 +62,7 @@ namespace CSVParserTool
             sb.AppendLine("    }");
             sb.AppendLine(); sb.AppendLine("    /// <summary>");
             sb.AppendLine("    /// 테이블 컨테이너(<see cref=\"DataContainerBase{T}\"/>)에서 로드된 데이터를 조회하기 위한 저장소입니다.");
-            sb.AppendLine("    /// 필요한 경우 <c>InfoStorageBase&lt;T&gt;</c>를 상속해 조회 구조를 확장할 수 있습니다.");
+            sb.AppendLine("    /// 구체 저장소에서 <c>GetRequired()</c>를 호출하려면 <c>InfoStorageBase&lt;TRow, TStorage&gt;</c>를 상속하세요.");
             sb.AppendLine("    /// </summary>");
             sb.AppendLine("    public abstract class InfoStorageBase<T> : IInfoStorage<T>, IClearableInfoStorage");
             sb.AppendLine("        where T : class");

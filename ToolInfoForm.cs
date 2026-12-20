@@ -572,8 +572,9 @@ namespace CSVParserTool
                 Subheading("Id로 한 행 조회");
                 Code("StatDefinitionData row =\n    GlobalDataContainer.Instance.GetStatDefinitionData(1);\n\nif (GlobalDataContainer.Instance.TryGetStatDefinitionData(1, out var found))\n{\n    // found 사용\n}");
                 Subheading("가공 데이터 — InfoStorage");
+                Code("public sealed class GameStatInfoStorage\n    : InfoStorageBase<StatDefinitionData, GameStatInfoStorage>\n{\n    public GameStatInfoStorage(DataContainerBase<StatDefinitionData> source)\n        : base(source) { }\n\n#if UNITASK_INSTALLED\n    protected override Cysharp.Threading.Tasks.UniTask OnLoadedAsync()\n        => Cysharp.Threading.Tasks.UniTask.CompletedTask;\n#else\n    protected override void OnLoaded() { }\n#endif\n}");
                 Code("var stats = new GameStatInfoStorage(\n    GlobalDataContainer.Instance.StatDefinitionData);\nInfoStorageRegistry.Register(stats);\n\nawait GlobalDataContainer.Instance.LoadAllAsync();\nGameStatInfoStorage loaded = GameStatInfoStorage.GetRequired();");
-                Note("GetRequired()를 사용하려면 InfoStorageBase<StatDefinitionData, GameStatInfoStorage>를 상속합니다. 초기화가 끝나지 않았으면 InvalidOperationException이 발생합니다.");
+                Note("데이터 가공 로직은 OnLoadedAsync() 또는 OnLoaded()에 작성합니다. 저장소 초기화가 끝나기 전에 GetRequired()를 호출하면 InvalidOperationException이 발생합니다.");
                 Note("InfoStorage는 LoadAllAsync() 전에 한 번 등록합니다. UniTask가 없는 프로젝트에서는 LoadAll()을 사용합니다.");
             }
         }
