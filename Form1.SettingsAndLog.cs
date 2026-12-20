@@ -137,9 +137,10 @@ namespace CSVParserTool
         // =========================
         // 로그
         // =========================
-        private void AddLog(string msg, LogLevel level = LogLevel.Info, bool suppressErrorDialog = false)
+        private void AddLog(string msg, LogLevel level = LogLevel.Info, bool suppressErrorDialog = false,
+            IReadOnlyList<XlsxCellLocation> cells = null)
         {
-            var entry = new LogEntry(level, msg);
+            var entry = new LogEntry(level, msg) { Cells = cells };
             allLogs.Add(entry);
             bool removedOldest = allLogs.Count > maxLogLines;
             if (removedOldest)
@@ -158,10 +159,7 @@ namespace CSVParserTool
         private void AppendLogEntryToDisplay(LogEntry entry)
         {
             Color resetColor = TextBox_Log.ForeColor;
-            TextBox_Log.SelectionStart = TextBox_Log.TextLength;
-            TextBox_Log.SelectionLength = 0;
-            TextBox_Log.SelectionColor = LogLevelLineColor(entry.Level);
-            TextBox_Log.AppendText($"[{entry.Time:HH:mm:ss}] [{entry.Level}] {entry.Message}\n");
+            WriteLogEntry(entry);
             TextBox_Log.SelectionColor = resetColor;
             TextBox_Log.SelectionStart = TextBox_Log.TextLength;
             TextBox_Log.ScrollToCaret();
@@ -172,16 +170,13 @@ namespace CSVParserTool
         {
             TextBox_Log.SuspendLayout();
             TextBox_Log.Clear();
+            logCellLinks.Clear();
             Color resetColor = TextBox_Log.ForeColor;
 
             foreach (var log in allLogs
                 .Where(l => currentFilter == null || l.Level == currentFilter))
             {
-                TextBox_Log.SelectionStart = TextBox_Log.TextLength;
-                TextBox_Log.SelectionLength = 0;
-                TextBox_Log.SelectionColor = LogLevelLineColor(log.Level);
-                TextBox_Log.AppendText(
-                    $"[{log.Time:HH:mm:ss}] [{log.Level}] {log.Message}\n");
+                WriteLogEntry(log);
             }
 
             TextBox_Log.SelectionColor = resetColor;
@@ -484,6 +479,7 @@ namespace CSVParserTool
         public LogLevel Level { get; set; }
         public string Message { get; set; }
         public DateTime Time { get; set; }
+        internal IReadOnlyList<XlsxCellLocation> Cells { get; set; }
 
         public LogEntry(LogLevel level, string msg)
         {

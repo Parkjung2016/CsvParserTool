@@ -1,8 +1,10 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using ClosedXML.Excel;
 
 namespace CSVParserTool
@@ -170,10 +172,31 @@ namespace CSVParserTool
             tableRange.AddConditionalFormat()
                 .WhenIsTrue("=" + BuildTypeInvalidTableFormula())
                 .Fill.SetBackgroundColor(InvalidFillColor);
+            tableRange.AddConditionalFormat()
+                .WhenIsTrue("=" + BuildDataValueInvalidTableFormula())
+                .Fill.SetBackgroundColor(InvalidFillColor);
         }
 
         private const string CurrentCellRef = "INDIRECT(\"RC\",FALSE)";
         private const string HeaderCellRefExpr = "INDIRECT(\"R1C\",FALSE)";
+
+        private static string BuildDataValueInvalidTableFormula()
+        {
+            string cell = CurrentCellRef;
+            string value = $"TRIM({cell}&\"\")";
+            string header = $"TRIM({HeaderCellRefExpr})";
+            string type = $"LOWER(TRIM(INDIRECT(\"R{TypeRow}C\",FALSE)))";
+            // Numeric Excel cells and text that represents a number are both supported.
+            string number = $"VALUE({value})";
+            string invalidInt = $"IFERROR(OR({number}<>TRUNC({number}),{number}<-2147483648,{number}>2147483647),TRUE)";
+            string invalidUInt = $"IFERROR(OR({number}<>TRUNC({number}),{number}<0,{number}>4294967295),TRUE)";
+            string invalidFloat = $"IFERROR(ABS({number})>3.402823466E+38,TRUE)";
+            string invalidDouble = $"NOT(ISNUMBER({number}))";
+            string invalidBool = $"AND(LOWER({value})<>\"true\",LOWER({value})<>\"false\")";
+            return $"IF(AND(ROW()>={FirstDataRow},LEN({header})>0,LEFT({header},1)<>\"#\"),"
+                + $"IFERROR(AND(LEN({value})>0,OR(AND({type}=\"int\",{invalidInt}),AND({type}=\"uint\",{invalidUInt}),"
+                + $"AND({type}=\"float\",{invalidFloat}),AND({type}=\"double\",{invalidDouble}),AND({type}=\"bool\",{invalidBool}))),TRUE),FALSE)";
+        }
 
         private static string BuildVersionInvalidTableFormula()
         {
@@ -209,6 +232,7 @@ namespace CSVParserTool
             byte[] originalBytes = File.ReadAllBytes(xlsxPath);
             bool changed = false;
             string expectedFormula = BuildTypeInvalidTableFormula();
+            string dataFormula = BuildDataValueInvalidTableFormula();
             using (var input = new MemoryStream(originalBytes))
             using (var output = new MemoryStream())
             {
@@ -251,6 +275,7 @@ namespace CSVParserTool
                                     return match.Groups[1].Value + formula + match.Groups[3].Value;
                                 },
                                 RegexOptions.CultureInvariant | RegexOptions.Singleline);
+                            updated = AddDataValueFormat(updated, expectedFormula, dataFormula, ref changed);
                             byte[] utf8 = Encoding.UTF8.GetBytes(updated);
                             destStream.Write(utf8, 0, utf8.Length);
                         }
@@ -263,6 +288,28 @@ namespace CSVParserTool
                 File.WriteAllBytes(xlsxPath, output.ToArray());
                 return true;
             }
+        }
+
+        private static string AddDataValueFormat(string xml, string typeFormula, string dataFormula, ref bool changed)
+        {
+            if (xml.IndexOf("INDIRECT", StringComparison.OrdinalIgnoreCase) < 0)
+                return xml;
+
+            var sheet = XDocument.Parse(xml, System.Xml.Linq.LoadOptions.PreserveWhitespace);
+            XNamespace ns = sheet.Root.Name.Namespace;
+            var rules = sheet.Root.Elements(ns + "conditionalFormatting").Elements(ns + "cfRule").ToList();
+            string Formula(XElement rule) => ((string)rule.Element(ns + "formula"))?.TrimStart('=');
+            var typeRule = rules.FirstOrDefault(rule => string.Equals(Formula(rule), typeFormula, StringComparison.OrdinalIgnoreCase));
+            if (typeRule == null || rules.Any(rule => string.Equals(Formula(rule), dataFormula, StringComparison.OrdinalIgnoreCase)))
+                return xml;
+
+            var dataRule = new XElement(typeRule);
+            dataRule.Attribute("operator")?.Remove();
+            dataRule.SetAttributeValue("priority", rules.Max(rule => (int?)rule.Attribute("priority") ?? 0) + 1);
+            dataRule.SetElementValue(ns + "formula", dataFormula);
+            typeRule.Parent.Add(dataRule);
+            changed = true;
+            return sheet.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
         }
         private static void RepairExpressionConditionalFormats(string xlsxPath, string tableName)
         {

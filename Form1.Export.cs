@@ -110,7 +110,8 @@ namespace CSVParserTool
                 }
                 else
                 {
-                    AddLog(result.ErrorMessage ?? "Export failed.", LogLevel.Error, suppressErrorDialog: true);
+                    AddLog(result.ErrorMessage ?? "Export failed.", LogLevel.Error, suppressErrorDialog: true,
+                        cells: result.ErrorCells);
                     if (result.FailedCount > 0)
                         AddLog(BuildFailureSummaryText(result), LogLevel.Error, suppressErrorDialog: true);
                 }

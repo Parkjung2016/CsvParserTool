@@ -130,6 +130,8 @@ namespace CSVParserTool
         public Form1()
         {
             InitializeComponent();
+            TextBox_Log.MouseDoubleClick += OpenLogCellOnDoubleClick;
+            TextBox_Log.IsCellLinkAt = point => FindLogCell(point) != null;
             InitializeExportLogSplitter();
             InitializeExportResultControls();
             InitializeLogHeaderLayout();

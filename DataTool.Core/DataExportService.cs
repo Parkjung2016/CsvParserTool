@@ -43,6 +43,7 @@ namespace CSVParserTool
     {
         public bool Ok;
         public string ErrorMessage;
+        public IReadOnlyList<XlsxCellLocation> ErrorCells = Array.Empty<XlsxCellLocation>();
         public string SummaryLines;
         public IReadOnlyList<DataExportTableResult> TableResults = Array.Empty<DataExportTableResult>();
         public int SucceededCount;
@@ -264,7 +265,7 @@ namespace CSVParserTool
                 var parseOptions = new CsvParseOptions { ExportVersion = trimmedExportVersion };
                 var parsedTables = new ConcurrentDictionary<string, CsvTableParseResult>(
                     StringComparer.OrdinalIgnoreCase);
-                var parseErrors = new ConcurrentBag<string>();
+                var parseErrors = new ConcurrentBag<Exception>();
 
                 ParallelBatchRunner.ForEach(
                     validationCsvFiles,
@@ -281,16 +282,16 @@ namespace CSVParserTool
                         }
                         catch (XlsxCellValidationException ex)
                         {
-                            parseErrors.Add(ex.Message);
+                            parseErrors.Add(ex);
                         }
                         catch (Exception ex)
                         {
-                            parseErrors.Add($"{Path.GetFileName(csvPath)}: {ex.Message}");
+                            parseErrors.Add(new InvalidOperationException($"{Path.GetFileName(csvPath)}: {ex.Message}", ex));
                         }
                     });
 
                 if (!parseErrors.IsEmpty)
-                    throw new InvalidOperationException(parseErrors.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).First());
+                    return Fail(parseErrors.OrderBy(x => x.Message, StringComparer.OrdinalIgnoreCase).First());
 
                 var parseResults = parsedTables.Values
                     .OrderBy(t => t.ClassName, StringComparer.OrdinalIgnoreCase)
@@ -516,7 +517,7 @@ namespace CSVParserTool
             }
             catch (Exception ex)
             {
-                return Fail(ex.Message);
+                return Fail(ex);
             }
         }
 
@@ -683,6 +684,14 @@ namespace CSVParserTool
 
         private static DataExportResult Fail(string msg) =>
             new DataExportResult { Ok = false, ErrorMessage = msg };
+
+        private static DataExportResult Fail(Exception error) =>
+            new DataExportResult
+            {
+                Ok = false,
+                ErrorMessage = error.Message,
+                ErrorCells = (error as XlsxCellValidationException)?.Cells ?? Array.Empty<XlsxCellLocation>()
+            };
 
     }
 }

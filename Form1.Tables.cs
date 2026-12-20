@@ -602,7 +602,8 @@ namespace CSVParserTool
                 string previewError = "// Preview 검사 실패\n// " +
                     (ex.GetBaseException().Message ?? ex.Message).Replace("\r\n", "\n").Replace("\n", "\n// ");
                 SetPreviewCode(previewError);
-                AddLog($"미리보기 생성 실패: {ex.Message}", LogLevel.Warning);
+                AddLog($"미리보기 생성 실패: {ex.Message}", LogLevel.Error, suppressErrorDialog: true,
+                    cells: (ex as XlsxCellValidationException)?.Cells);
             }
             finally
             {

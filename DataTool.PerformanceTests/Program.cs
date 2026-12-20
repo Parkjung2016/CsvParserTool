@@ -25,6 +25,7 @@ internal static class Program
         Check("Repeated XLSX preview uses cache", RepeatedPreviewUsesCache);
         Check("Missing XLSX type reports the original worksheet cell", MissingXlsxTypeReportsCell);
         Check("XLSX Id and reference errors report original cells in preview and export", XlsxValidationReportsCells);
+        Check("New XLSX includes the data-value highlighting rule", XlsxDataValueHighlighting);
         Check("Unity and Unreal targets resolve stable layouts", EngineTargetLayouts);
         Check("Unity and Unreal cleanup removes only generated artifacts", CleanupGeneratedArtifacts);
         Check("Unreal row header maps common types", UnrealRowHeaderGeneration);
@@ -100,7 +101,7 @@ internal static class Program
                 target.SaveAs(Path.Combine(folder, "DT_Target.xlsx"));
             }
 
-            void Verify(string type, int lastId, string value, params string[] locations)
+            void VerifyWithHeader(string header, string type, int lastId, string value, params string[] locations)
             {
                 using (var workbook = new XLWorkbook())
                 {
@@ -108,7 +109,7 @@ internal static class Program
                     sheet.Cell("C5").Value = "#Note";
                     sheet.Cell("D5").Value = "Future";
                     sheet.Cell("E5").Value = "Id";
-                    sheet.Cell("F5").Value = "Value";
+                    sheet.Cell("F5").Value = header;
                     sheet.Cell("D6").Value = "2.0.0";
                     sheet.Cell("E6").Value = "1.0.0";
                     sheet.Cell("F6").Value = "1.0.0";
@@ -118,7 +119,8 @@ internal static class Program
                     for (int row = 8; row <= 80; row++)
                     {
                         sheet.Cell(row, 5).Value = row == 80 ? lastId : row - 7;
-                        sheet.Cell(row, 6).Value = row == 80 ? value : type.StartsWith("keyref") ? "Health" : "1";
+                        string validValue = type.StartsWith("keyref") ? "Health" : type == "bool" ? "true" : "1";
+                        sheet.Cell(row, 6).Value = row == 80 ? value : validValue;
                     }
                     workbook.SaveAs(path);
                 }
@@ -133,27 +135,72 @@ internal static class Program
                 }
 
                 string previewError = null;
+                IReadOnlyList<XlsxCellLocation> previewCells = null;
                 try { CsvClassGenerator.GenerateValidatedPreviewFromXlsx(path, folder, "1.0.0", CancellationToken.None); }
-                catch (InvalidOperationException ex) { previewError = ex.Message; }
+                catch (XlsxCellValidationException ex)
+                {
+                    previewError = ex.Message;
+                    previewCells = ex.Cells;
+                }
                 AssertLocations(previewError);
 
                 DataExportResult result = DataExportService.RunExport(root, folder, true, null, exportVersion: "1.0.0");
                 if (result.Ok)
                     throw new InvalidOperationException("Invalid workbook was exported.");
                 AssertLocations(result.ErrorMessage);
+
+                void AssertTargets(IReadOnlyList<XlsxCellLocation> cells)
+                {
+                    if (cells == null || cells.Count != locations.Length
+                        || !cells.All(cell => cell.WorkbookPath == path && cell.SheetName == "Source Sheet")
+                        || !new HashSet<string>(locations).SetEquals(cells.Select(cell => cell.Address)))
+                        throw new InvalidOperationException("Incorrect XLSX navigation targets.");
+                }
+
+                AssertTargets(previewCells);
+                AssertTargets(result.ErrorCells);
             }
 
+            void Verify(string type, int lastId, string value, params string[] locations) =>
+                VerifyWithHeader("Value", type, lastId, value, locations);
+
+            VerifyWithHeader("이동Speed", "string", 100, "Value", "F5");
             Verify("string", 1, "Value", "E8", "E80");
             Verify("ref Target.Name", 100, "999", "F80");
             Verify("keyref Target.Name", 100, "Missing", "F80");
             Verify("ref Target.Missing", 100, "1", "F7");
             Verify("keyref Missing.Name", 100, "Health", "F7");
             Verify("ref Target", 100, "1", "F7");
+            Verify("int", 100, "Health", "F80");
+            Verify("uint", 100, "-1", "F80");
+            Verify("float", 100, "NaN", "F80");
+            Verify("bool", 100, "yes", "F80");
+            Verify("int[]", 100, "1|Health", "F80");
         }
         finally
         {
             if (Directory.Exists(root))
                 Directory.Delete(root, true);
+        }
+    }
+
+    private static void XlsxDataValueHighlighting()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"DT_ValueColors_{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            XlsxTemplateCreator.CreateNew(path, "DT_ValueColors");
+            using (var workbook = new XLWorkbook(path))
+            {
+                if (workbook.Worksheet(1).ConditionalFormats.Count() < 3)
+                    throw new InvalidOperationException("Missing data-value conditional format.");
+            }
+            if (XlsxTemplateCreator.RefreshTypeValidationFormula(path))
+                throw new InvalidOperationException("A current workbook should not be rewritten.");
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 

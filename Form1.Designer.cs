@@ -59,7 +59,7 @@ namespace CSVParserTool
             this.Label_SectionPreview = new System.Windows.Forms.Label();
             this.Panel_LogSection = new System.Windows.Forms.Panel();
             this.Panel_LogCard = new System.Windows.Forms.Panel();
-            this.TextBox_Log = new System.Windows.Forms.RichTextBox();
+            this.TextBox_Log = new LogRichTextBox();
             this.Panel_LogHeader = new System.Windows.Forms.Panel();
             this.Combo_LogFilter = new System.Windows.Forms.ComboBox();
             this.Label_SectionLog = new System.Windows.Forms.Label();
@@ -933,7 +933,7 @@ namespace CSVParserTool
 
         private CheckedListBox ListBox_CsvFiles;
         private RichTextBox TextBox_Preview;
-        private RichTextBox TextBox_Log;
+        private LogRichTextBox TextBox_Log;
 
         private Label Label_CsvFilter;
     }

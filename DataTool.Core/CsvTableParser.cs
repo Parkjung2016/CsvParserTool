@@ -41,14 +41,14 @@ namespace CSVParserTool
         internal int TypeLineIndex { get; set; }
         internal int HeaderLineIndex { get; set; }
 
-        internal string FormatDataCell(int row, int column) =>
-            WorkbookSource?.FormatCell(DataLineIndexes[row], SourceColumns[column]);
+        internal XlsxCellLocation GetDataCell(int row, int column) =>
+            WorkbookSource?.GetCell(DataLineIndexes[row], SourceColumns[column]);
 
-        internal string FormatTypeCell(int column) =>
-            WorkbookSource?.FormatCell(TypeLineIndex, SourceColumns[column]);
+        internal XlsxCellLocation GetTypeCell(int column) =>
+            WorkbookSource?.GetCell(TypeLineIndex, SourceColumns[column]);
 
-        internal string FormatHeaderCell(int column) =>
-            WorkbookSource?.FormatCell(HeaderLineIndex, SourceColumns[column]);
+        internal XlsxCellLocation GetHeaderCell(int column) =>
+            WorkbookSource?.GetCell(HeaderLineIndex, SourceColumns[column]);
 
         public CsvTableParseResult(
             string className,
@@ -263,7 +263,8 @@ namespace CSVParserTool
                 }
                 catch (InvalidOperationException ex) when (source != null)
                 {
-                    throw new XlsxCellValidationException($"{source.FormatCell(tableLineIndexes[typeLineTableIndex], sourceColumns[i])}: {ex.Message}");
+                    var cell = source.GetCell(tableLineIndexes[typeLineTableIndex], sourceColumns[i]);
+                    throw new XlsxCellValidationException($"{cell}: {ex.Message}", cell);
                 }
             }
 
@@ -279,6 +280,17 @@ namespace CSVParserTool
 
             if (FindIdColumnIndex(headers) < 0)
                 throw new InvalidOperationException("Export 결과에 Id 컬럼이 필요합니다.");
+
+            for (int column = 0; column < headers.Length; column++)
+            {
+                if (!ContainsHangul(headers[column]))
+                    continue;
+
+                var cell = source?.GetCell(tableLineIndexes[0], sourceColumns[column]);
+                string location = cell?.ToString() ?? className;
+                throw XlsxCellValidationException.Create(
+                    $"{location}: 변수명 '{headers[column]}'에 한글을 사용할 수 없습니다. 영문 변수명으로 바꿔주세요.", cell);
+            }
 
             var dataRows = new List<string[]>();
             var dataLineIndexes = source == null ? null : new List<int>();
@@ -309,7 +321,70 @@ namespace CSVParserTool
                 DataLineIndexes = dataLineIndexes?.ToArray()
             };
             ValidateUniqueIds(table);
+            ValidatePrimitiveCells(table);
             return table;
+        }
+
+        private static bool ContainsHangul(string value) =>
+            value.Any(c => (c >= '\u1100' && c <= '\u11FF')
+                || (c >= '\u3130' && c <= '\u318F')
+                || (c >= '\uA960' && c <= '\uA97F')
+                || (c >= '\uAC00' && c <= '\uD7FF')
+                || (c >= '\uFFA0' && c <= '\uFFDC'));
+
+        private static void ValidatePrimitiveCells(CsvTableParseResult table)
+        {
+            for (int column = 0; column < table.Headers.Length; column++)
+            {
+                if (table.ColumnReferences[column] != null)
+                    continue;
+
+                string type = table.ColumnTypes[column];
+                bool array = CsvColumnTypes.TryGetArrayElementType(type, out string elementType);
+                string scalarType = array ? elementType : type;
+                if (scalarType == "string" || !CsvColumnTypes.IsPrimitiveType(scalarType))
+                    continue;
+
+                for (int row = 0; row < table.DataRows.Count; row++)
+                {
+                    string[] cells = table.DataRows[row];
+                    string value = column < cells.Length ? cells[column]?.Trim() : null;
+                    if (string.IsNullOrEmpty(value))
+                        continue;
+
+                    if (array)
+                    {
+                        foreach (string item in CsvColumnTypes.SplitArrayCell(value))
+                            ValidatePrimitiveValue(table, row, column, scalarType, item);
+                    }
+                    else
+                    {
+                        ValidatePrimitiveValue(table, row, column, scalarType, value);
+                    }
+                }
+            }
+        }
+
+        private static void ValidatePrimitiveValue(CsvTableParseResult table, int row, int column, string type, string value)
+        {
+            bool valid = type switch
+            {
+                "int" => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+                "uint" => uint.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+                "float" => float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float number)
+                    && !float.IsNaN(number) && !float.IsInfinity(number),
+                "double" => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+                    && !double.IsNaN(number) && !double.IsInfinity(number),
+                "bool" => bool.TryParse(value, out _),
+                _ => true
+            };
+            if (valid)
+                return;
+
+            var cell = table.GetDataCell(row, column);
+            string location = cell?.ToString() ?? $"{table.ClassName} · 데이터 {row + 1}번째 행";
+            throw XlsxCellValidationException.Create(
+                $"{location}: '{table.Headers[column]}' 열의 값 '{value}'이(가) {table.ColumnTypes[column]} 타입에 맞지 않습니다.", cell);
         }
 
         /// <summary>배포용 CSV 문자열 — 헤더·데이터 행만 (버전·타입 행·# 열 제외, Export 버전 필터 반영).</summary>
@@ -372,9 +447,9 @@ namespace CSVParserTool
                     : string.Empty;
                 if (string.IsNullOrWhiteSpace(rawId))
                 {
-                    string location = table.FormatDataCell(row, idColumn);
+                    var location = table.GetDataCell(row, idColumn);
                     if (location != null)
-                        throw new XlsxCellValidationException($"{location}: Id가 비어 있습니다. Id는 반드시 입력해야 합니다.");
+                        throw new XlsxCellValidationException($"{location}: Id가 비어 있습니다. Id는 반드시 입력해야 합니다.", location);
                     throw new InvalidOperationException(
                         $"{table.ClassName}: 데이터 {row + 1}번째 행의 Id가 비어 있습니다. Id는 반드시 입력해야 합니다.");
                 }
@@ -383,10 +458,13 @@ namespace CSVParserTool
                 if (firstRowById.TryGetValue(normalizedId, out int firstRow))
                 {
                     string displayId = rawId.Trim();
-                    string location = table.FormatDataCell(row, idColumn);
+                    var location = table.GetDataCell(row, idColumn);
                     if (location != null)
+                    {
+                        var first = table.GetDataCell(firstRow, idColumn);
                         throw new XlsxCellValidationException(
-                            $"{location}: Id '{displayId}'가 중복되었습니다. 처음 입력된 셀: {table.FormatDataCell(firstRow, idColumn)}.");
+                            $"{location}: Id '{displayId}'가 중복되었습니다. 처음 입력된 셀: {first}.", location, first);
+                    }
                     throw new InvalidOperationException(
                         $"{table.ClassName}: Id '{displayId}'가 중복되었습니다. " +
                         $"데이터 {firstRow + 1}번째 행과 {row + 1}번째 행의 Id는 서로 달라야 합니다.");
@@ -541,11 +619,11 @@ namespace CSVParserTool
                 {
                     if (source != null)
                     {
-                        string location = source.FormatCell(lineIndex, sourceColumns[i]);
+                        var location = source.GetCell(lineIndex, sourceColumns[i]);
                         string header = string.IsNullOrEmpty(headers[i])
                             ? "열 이름과 타입이 비어 있습니다. 헤더와 타입을 지정하세요."
                             : $"'{headers[i]}' 열의 타입이 비어 있습니다. int, string, enum:타입명, int[] 등 타입을 지정하세요.";
-                        throw new XlsxCellValidationException($"{location}: {header}");
+                        throw new XlsxCellValidationException($"{location}: {header}", location);
                     }
 
                     throw new InvalidOperationException(

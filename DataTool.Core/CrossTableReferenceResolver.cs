@@ -87,10 +87,10 @@ namespace CSVParserTool
             }
 
             if (column == CsvTableParser.FindIdColumnIndex(table.Headers))
-                throw new InvalidOperationException($"{TypeLocation(table, column)}: Id는 참조 컬럼으로 지정할 수 없습니다.");
+                throw TypeError(table, column, "Id는 참조 컬럼으로 지정할 수 없습니다.");
 
             if (!resolving.Add(key))
-                throw new InvalidOperationException($"순환 참조가 있습니다: {TypeLocation(table, column)}");
+                throw TypeError(table, column, "순환 참조가 있습니다.");
 
             CsvTableParseResult targetTable = FindTable(context, table, column, reference);
             int targetColumn = FindTargetColumn(context, targetTable, reference.ColumnName, table, column);
@@ -104,8 +104,7 @@ namespace CSVParserTool
             if (reference.IsArray)
             {
                 if (CsvColumnTypes.TryGetArrayElementType(targetType, out _))
-                    throw new InvalidOperationException(
-                        $"{TypeLocation(table, column)}: 배열 참조의 대상 컬럼은 배열일 수 없습니다.");
+                    throw TypeError(table, column, "배열 참조의 대상 컬럼은 배열일 수 없습니다.");
                 targetType += "[]";
             }
 
@@ -129,7 +128,7 @@ namespace CSVParserTool
 
             string cellKey = sourceTable.ClassName + ":" + sourceRow + ":" + sourceColumn;
             if (!resolving.Add(cellKey))
-                throw new InvalidOperationException($"순환 참조가 있습니다: {SourceLocation(sourceTable, sourceRow, sourceColumn)}");
+                throw DataError(sourceTable, sourceRow, sourceColumn, "순환 참조가 있습니다.");
 
             CsvTableParseResult targetTable = FindTable(context, sourceTable, sourceColumn, reference);
             int targetColumn = FindTargetColumn(context, targetTable, reference.ColumnName, sourceTable, sourceColumn);
@@ -195,15 +194,15 @@ namespace CSVParserTool
         {
             if (string.IsNullOrEmpty(referenceId))
             {
-                throw new InvalidOperationException(
-                    $"{SourceLocation(sourceTable, sourceRow, sourceColumn)}: 참조 Id가 비어 있습니다. ({DisplayTable(targetTable)}.{targetTable.Headers[targetColumn]})");
+                throw DataError(sourceTable, sourceRow, sourceColumn,
+                    $"참조 Id가 비어 있습니다. ({DisplayTable(targetTable)}.{targetTable.Headers[targetColumn]})");
             }
 
             Dictionary<string, int> targetIds = GetIdIndex(context, targetTable);
             if (!targetIds.TryGetValue(referenceId, out int targetRow))
             {
-                throw new InvalidOperationException(
-                    $"{SourceLocation(sourceTable, sourceRow, sourceColumn)}: {DisplayTable(targetTable)}에서 Id '{referenceId}'을(를) 찾을 수 없습니다. ({targetTable.Headers[targetColumn]} 참조)");
+                throw DataError(sourceTable, sourceRow, sourceColumn,
+                    $"{DisplayTable(targetTable)}에서 Id '{referenceId}'을(를) 찾을 수 없습니다. ({targetTable.Headers[targetColumn]} 참조)");
             }
 
             return ResolveCellValue(context, targetTable, targetRow, targetColumn, resolving);
@@ -228,15 +227,14 @@ namespace CSVParserTool
                 string value = NormalizeKey(rawValue);
                 if (string.IsNullOrEmpty(value))
                 {
-                    throw new InvalidOperationException(
-                        $"{SourceLocation(sourceTable, sourceRow, sourceColumn)}: 검증할 참조 값이 비어 있습니다. " +
+                    throw DataError(sourceTable, sourceRow, sourceColumn,
+                        "검증할 참조 값이 비어 있습니다. " +
                         $"({DisplayTable(targetTable)}.{targetTable.Headers[targetColumn]} 존재 검증)");
                 }
 
                 if (!ContainsTargetValue(context, targetTable, targetColumn, value))
                 {
-                    throw new InvalidOperationException(
-                        $"{SourceLocation(sourceTable, sourceRow, sourceColumn)}: " +
+                    throw DataError(sourceTable, sourceRow, sourceColumn,
                         $"{DisplayTable(targetTable)}.{targetTable.Headers[targetColumn]}에서 값 '{value}'을(를) 찾을 수 없습니다. " +
                         "(keyref 존재 검증)");
                 }
@@ -284,8 +282,7 @@ namespace CSVParserTool
             if (context.TablesByClass.TryGetValue(className, out CsvTableParseResult table))
                 return table;
 
-            throw new InvalidOperationException(
-                $"{TypeLocation(sourceTable, sourceColumn)}: 참조 테이블 '{reference.TableName}'을(를) 찾을 수 없습니다.");
+            throw TypeError(sourceTable, sourceColumn, $"참조 테이블 '{reference.TableName}'을(를) 찾을 수 없습니다.");
         }
 
         private static int FindTargetColumn(
@@ -307,11 +304,11 @@ namespace CSVParserTool
 
                 if (found >= 0)
                 {
-                    string duplicates = targetTable.FormatHeaderCell(found) is string first
-                        ? $" ({first}, {targetTable.FormatHeaderCell(i)})"
-                        : string.Empty;
-                    throw new InvalidOperationException(
-                        $"{TypeLocation(sourceTable, sourceColumn)}: {DisplayTable(targetTable)}에 '{targetColumnName}' 컬럼이 중복됩니다.{duplicates}");
+                    var first = targetTable.GetHeaderCell(found);
+                    var second = targetTable.GetHeaderCell(i);
+                    string duplicates = first == null ? string.Empty : $" ({first}, {second})";
+                    throw TypeError(sourceTable, sourceColumn,
+                        $"{DisplayTable(targetTable)}에 '{targetColumnName}' 컬럼이 중복됩니다.{duplicates}", first, second);
                 }
 
                 found = i;
@@ -323,8 +320,8 @@ namespace CSVParserTool
                 return found;
             }
 
-            throw new InvalidOperationException(
-                $"{TypeLocation(sourceTable, sourceColumn)}: {DisplayTable(targetTable)}에 '{targetColumnName}' 컬럼이 없습니다.");
+            throw TypeError(sourceTable, sourceColumn,
+                $"{DisplayTable(targetTable)}에 '{targetColumnName}' 컬럼이 없습니다.");
         }
 
         private static Dictionary<string, int> GetIdIndex(ReferenceResolutionContext context, CsvTableParseResult table)
@@ -336,7 +333,7 @@ namespace CSVParserTool
             if (idColumn < 0)
                 throw new InvalidOperationException($"{DisplayTable(table)}에 Id 컬럼이 없습니다.");
             if (GetReference(table, idColumn) != null)
-                throw new InvalidOperationException($"{TypeLocation(table, idColumn)}: Id는 참조 컬럼으로 지정할 수 없습니다.");
+                throw TypeError(table, idColumn, "Id는 참조 컬럼으로 지정할 수 없습니다.");
 
             var result = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int row = 0; row < table.DataRows.Count; row++)
@@ -347,10 +344,13 @@ namespace CSVParserTool
 
                 if (result.TryGetValue(id, out int firstRow))
                 {
-                    string location = table.FormatDataCell(row, idColumn);
+                    var location = table.GetDataCell(row, idColumn);
                     if (location != null)
-                        throw new InvalidOperationException(
-                            $"{location}: Id '{id}'가 중복되었습니다. 처음 입력된 셀: {table.FormatDataCell(firstRow, idColumn)}.");
+                    {
+                        var first = table.GetDataCell(firstRow, idColumn);
+                        throw new XlsxCellValidationException(
+                            $"{location}: Id '{id}'가 중복되었습니다. 처음 입력된 셀: {first}.", location, first);
+                    }
                     throw new InvalidOperationException($"{DisplayTable(table)}에 Id '{id}'이(가) 중복됩니다.");
                 }
 
@@ -398,20 +398,22 @@ namespace CSVParserTool
             return value;
         }
 
-        private static string SourceLocation(CsvTableParseResult table, int row, int column)
+        private static InvalidOperationException DataError(CsvTableParseResult table, int row, int column, string message)
         {
             int idColumn = CsvTableParser.FindIdColumnIndex(table.Headers);
             string id = idColumn >= 0 ? NormalizeKey(Cell(table, row, idColumn)) : (row + 1).ToString();
             string field = $"{DisplayTable(table)}[Id={id}].{table.Headers[column]}";
-            string location = table.FormatDataCell(row, column);
-            return location == null ? field : $"{location} ({field})";
+            var cell = table.GetDataCell(row, column);
+            return XlsxCellValidationException.Create(cell == null ? $"{field}: {message}" : $"{cell} ({field}): {message}", cell);
         }
 
-        private static string TypeLocation(CsvTableParseResult table, int column)
+        private static InvalidOperationException TypeError(
+            CsvTableParseResult table, int column, string message, XlsxCellLocation first = null, XlsxCellLocation second = null)
         {
             string field = $"{DisplayTable(table)}.{table.Headers[column]}";
-            string location = table.FormatTypeCell(column);
-            return location == null ? field : $"{location} ({field})";
+            var cell = table.GetTypeCell(column);
+            return XlsxCellValidationException.Create(
+                cell == null ? $"{field}: {message}" : $"{cell} ({field}): {message}", cell, first, second);
         }
 
         private static string DisplayTable(CsvTableParseResult table)

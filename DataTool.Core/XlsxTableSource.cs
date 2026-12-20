@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using ClosedXML.Excel;
 
 namespace CSVParserTool
@@ -8,7 +10,7 @@ namespace CSVParserTool
     {
         public XlsxTableSource(string path, string sheetName, string[] lines, int[] rows, int[] columns = null, int firstColumn = 1)
         {
-            FileName = Path.GetFileName(path);
+            WorkbookPath = Path.GetFullPath(path);
             SheetName = sheetName;
             Lines = lines;
             Rows = rows;
@@ -16,24 +18,50 @@ namespace CSVParserTool
             FirstColumn = firstColumn;
         }
 
-        private string FileName { get; }
+        private string WorkbookPath { get; }
         private string SheetName { get; }
         public string[] Lines { get; }
         private int[] Rows { get; }
         private int[] Columns { get; }
         private int FirstColumn { get; }
 
-        public string FormatCell(int lineIndex, int columnIndex)
+        public XlsxCellLocation GetCell(int lineIndex, int columnIndex)
         {
             int column = Columns == null ? FirstColumn + columnIndex : Columns[columnIndex];
             string address = XLHelper.GetColumnLetterFromNumber(column) + Rows[lineIndex];
-            string location = string.IsNullOrEmpty(SheetName) ? address : $"{SheetName}!{address}";
-            return $"{FileName} · {location}";
+            return new XlsxCellLocation(WorkbookPath, SheetName, address);
         }
     }
 
-    internal sealed class XlsxCellValidationException : InvalidOperationException
+    public sealed class XlsxCellLocation
     {
-        public XlsxCellValidationException(string message) : base(message) { }
+        internal XlsxCellLocation(string workbookPath, string sheetName, string address)
+        {
+            WorkbookPath = workbookPath;
+            SheetName = sheetName;
+            Address = address;
+        }
+
+        public string WorkbookPath { get; }
+        public string SheetName { get; }
+        public string Address { get; }
+
+        public override string ToString() =>
+            $"{Path.GetFileName(WorkbookPath)} · {(string.IsNullOrEmpty(SheetName) ? Address : $"{SheetName}!{Address}")}";
+    }
+
+    public sealed class XlsxCellValidationException : InvalidOperationException
+    {
+        internal XlsxCellValidationException(string message, params XlsxCellLocation[] cells) : base(message)
+        {
+            Cells = Array.AsReadOnly(cells.Where(cell => cell != null).ToArray());
+        }
+
+        public IReadOnlyList<XlsxCellLocation> Cells { get; }
+
+        internal static InvalidOperationException Create(string message, params XlsxCellLocation[] cells) =>
+            cells.Any(cell => cell != null)
+                ? new XlsxCellValidationException(message, cells)
+                : new InvalidOperationException(message);
     }
 }

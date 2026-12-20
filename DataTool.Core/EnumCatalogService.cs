@@ -208,8 +208,10 @@ namespace CSVParserTool
             string id = idColumn >= 0 && idColumn < table.DataRows[row].Length
                 ? table.DataRows[row][idColumn]
                 : (row + 1).ToString();
-            throw new InvalidOperationException(
-                $"{table.ClassName}[Id={id}].{table.Headers[column]}: '{value}'은(는) {enumName}에 등록되지 않은 값입니다.");
+            var location = table.GetDataCell(row, column);
+            string field = location?.ToString() ?? $"{table.ClassName}[Id={id}].{table.Headers[column]}";
+            throw XlsxCellValidationException.Create(
+                $"{field}: '{value}'은(는) {enumName}에 등록되지 않은 값입니다.", location);
         }
 
         private static int FindColumn(IReadOnlyList<string> headerRow, params string[] aliases)

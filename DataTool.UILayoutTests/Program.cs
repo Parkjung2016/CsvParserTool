@@ -32,12 +32,64 @@ internal static class Program
                 TestInteractiveResizePerformance(form);
                 TestEngineSelectionDialog(form);
                 TestInfoDialogs(form);
+                TestLogCellHitAreas(form);
                 TestPerEngineWorkspaceSettings();
             }
         }
         catch (Exception ex) { Fail("Form initialization", ex.GetBaseException().Message); }
         Console.WriteLine(failures == 0 ? "UI LAYOUT PASS" : $"UI LAYOUT FAIL ({failures})");
         return failures == 0 ? 0 : 1;
+    }
+
+    static void TestLogCellHitAreas(Form1 form)
+    {
+        var original = (RichTextBox)typeof(Form1).GetField("TextBox_Log", InstancePrivate).GetValue(form);
+        var box = (RichTextBox)Activator.CreateInstance(original.GetType(), nonPublic: true);
+        using (box)
+        {
+            box.Size = new Size(900, 180);
+            box.WordWrap = false;
+            box.CreateControl();
+            var field = typeof(Form1).GetField("TextBox_Log", InstancePrivate);
+            field.SetValue(form, box);
+            try
+            {
+                var constructor = typeof(XlsxCellLocation).GetConstructors(InstancePrivate)[0];
+                var first = (XlsxCellLocation)constructor.Invoke(new object[] { @"C:\Temp\DT_테스트.xlsx", "데이터 시트", "D80" });
+                var second = (XlsxCellLocation)constructor.Invoke(new object[] { @"C:\Temp\DT_테스트.xlsx", "데이터 시트", "D4" });
+                Invoke(form, "AddLog", $"첫 위치: {first}, 다음 위치: {second}", LogLevel.Warning, true, new[] { first, second });
+
+                void Verify(XlsxCellLocation cell)
+                {
+                    int offset = box.Text.IndexOf(cell.ToString(), StringComparison.Ordinal);
+                    Point start = box.GetPositionFromCharIndex(offset);
+                    Point end = box.GetPositionFromCharIndex(offset + cell.ToString().Length);
+                    int y = start.Y + box.Font.Height / 2;
+                    foreach (int x in new[] { start.X - 1, (start.X + end.X) / 2, end.X + 1 })
+                    {
+                        if (!ReferenceEquals(Invoke(form, "FindLogCell", new Point(x, y)), cell))
+                            throw new InvalidOperationException("Cell address was not clickable across the full label.");
+                    }
+                }
+
+                Verify(first);
+                Verify(second);
+                Invoke(form, "RefreshLogDisplay");
+                Verify(first);
+                Verify(second);
+
+                Point plainText = box.GetPositionFromCharIndex(box.Text.IndexOf("다음 위치", StringComparison.Ordinal));
+                plainText.Offset(0, box.Font.Height / 2);
+                if (Invoke(form, "FindLogCell", plainText) != null)
+                    throw new InvalidOperationException("Plain log text must not open an XLSX cell.");
+                Console.WriteLine("[OK] Cell links remain clickable at both edges and after log refresh");
+            }
+            finally
+            {
+                field.SetValue(form, original);
+                Invoke(form, "RefreshLogDisplay");
+            }
+        }
     }
 
     static void TestSizesAndThemes(Form1 form)

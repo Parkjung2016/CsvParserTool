@@ -522,6 +522,12 @@ namespace CSVParserTool
         private void SetPreviewCode(string code)
         {
             currentPreviewCode = code ?? string.Empty;
+            if (currentPreviewCode.StartsWith("// Preview 검사 실패\n", StringComparison.Ordinal))
+            {
+                TextBox_Preview.ForeColor = UITheme.LogError;
+                TextBox_Preview.Text = currentPreviewCode;
+                return;
+            }
             CSharpPreviewHighlighter.Apply(TextBox_Preview, currentPreviewCode, UITheme.IsDarkMode);
         }
 
